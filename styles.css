@@ -6482,6 +6482,191 @@ body.is-stamped {
     0 18px 30px rgba(0, 0, 0, 0.42);
 }
 
+.power-card.is-inbound {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deal-flight {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  perspective: 1200px;
+}
+
+.deal-card {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 82;
+}
+
+.deal-flip {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.deal-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.deal-front.power-card {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  cursor: default;
+  transition: none;
+  animation: none;
+  transform: none;
+}
+
+.deal-back {
+  transform: rotateY(180deg);
+  display: grid;
+  place-items: center;
+  border: 1px solid #e6c878;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(242, 213, 107, 0.16), transparent 46%),
+    repeating-linear-gradient(135deg, rgba(230, 200, 120, 0.11) 0 2px, transparent 2px 8px),
+    linear-gradient(180deg, #3c2618, #120c09);
+  box-shadow:
+    inset 0 0 0 7px #1a100c,
+    inset 0 0 0 9px #c6a15a,
+    inset 0 0 0 15px #24160f,
+    0 18px 30px rgba(0, 0, 0, 0.45);
+}
+
+.deal-crest {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #e6c878;
+  color: #f2d56b;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: radial-gradient(circle at 40% 35%, #6a4a2c, #1a100c 72%);
+  box-shadow: inset 0 0 0 3px #3a2416, 0 0 16px rgba(242, 213, 107, 0.4);
+}
+
+.deal-streak {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: -55%;
+  height: 78%;
+  border-radius: 40px;
+  background: linear-gradient(180deg, transparent, rgba(255, 244, 214, 0.05) 30%, rgba(255, 232, 176, 0.72));
+  filter: blur(5px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deal-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.deal-burst b,
+.deal-burst em,
+.deal-burst i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+.deal-burst em {
+  width: 28px;
+  height: 28px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  border: 3px solid var(--burst, #fff);
+  box-shadow: 0 0 18px var(--burst, #fff), inset 0 0 10px var(--burst-hot, #fff);
+}
+
+.deal-burst b {
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, var(--burst-hot, #fff) 30%, var(--burst, #fff) 56%, transparent 72%);
+  box-shadow: 0 0 28px var(--burst, #fff);
+}
+
+.deal-burst i {
+  width: 8px;
+  height: 16px;
+  margin: -8px 0 0 -4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--burst-hot, #fff), var(--burst, #fff));
+  box-shadow: 0 0 12px var(--burst, #fff);
+}
+
+.deal-card.is-rare {
+  --burst: #ff2d3f;
+  --burst-hot: #ffd2cb;
+}
+
+.deal-card.is-legend {
+  --burst: #ffd23a;
+  --burst-hot: #fff6c8;
+}
+
+.deal-card.is-legend .deal-burst i:nth-child(odd) {
+  width: 9px;
+  height: 9px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+}
+
+.deal-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: radial-gradient(circle, #fff, var(--burst-hot, transparent) 36%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deal-lock {
+  position: absolute;
+  inset: -7px;
+  border-radius: 20px;
+  border: 2px solid rgba(255, 236, 190, 0.95);
+  box-shadow: 0 0 16px rgba(242, 213, 107, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deal-card.is-rare .deal-lock {
+  border-color: #ff6678;
+  box-shadow: 0 0 18px rgba(255, 45, 63, 0.95), inset 0 0 10px rgba(255, 180, 170, 0.35);
+}
+
+.deal-card.is-legend .deal-lock {
+  border-color: #ffe27a;
+  box-shadow: 0 0 22px rgba(255, 210, 58, 0.98), 0 0 42px rgba(255, 150, 40, 0.45), inset 0 0 12px rgba(255, 244, 200, 0.45);
+}
+
 .power-card:disabled,
 .power-card:disabled:hover {
   opacity: 0.45;
@@ -6576,6 +6761,9 @@ body.is-stamped {
 @media (prefers-reduced-motion: reduce) {
   .power-card,
   .power-card.is-armed,
+  .power-card.is-inbound,
+  .deal-card,
+  .deal-flip,
   .spin-reveal,
   .spin-card,
   .spin-reveal-hint,
@@ -6652,6 +6840,11 @@ body.is-stamped {
 .pow-snipe,
 .pow-flood {
   border-color: #ff3355;
+}
+
+.pow-dash {
+  border-color: #c084fc;
+  box-shadow: inset 0 0 14px rgba(140, 90, 255, 0.45), 0 0 12px rgba(90, 180, 255, 0.28);
 }
 
 .flood-cast {
@@ -6989,40 +7182,72 @@ body.is-stamped {
 }
 
 .hole-break {
-  background: transparent;
   overflow: hidden;
+  background: transparent;
 }
 
-.hole-break i {
+.hole-pit {
   position: absolute;
-  left: 12%;
-  top: 48%;
-  width: 76%;
-  height: 2px;
-  background: rgba(70, 44, 26, 0.95);
-  transform-origin: 50% 50%;
-  animation: crack-grow 0.32s ease-out forwards;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 48%, #070605 0 22%, #16100c 58%, transparent 64%);
+  clip-path: polygon(6% 22%, 18% 8%, 34% 16%, 52% 4%, 70% 14%, 88% 6%, 97% 24%, 90% 42%, 98% 62%, 84% 78%, 96% 94%, 70% 86%, 48% 98%, 28% 88%, 8% 96%, 2% 70%, 12% 48%);
+  animation: pit-show 0.28s ease-out 0.5s forwards;
 }
 
-@keyframes crack-grow {
-  from { width: 10%; opacity: 0.25; }
-  to { width: 76%; opacity: 1; }
-}
-
-.hole-break i:nth-child(2) { transform: rotate(58deg); }
-.hole-break i:nth-child(3) { transform: rotate(112deg); }
-
-.hole-break b {
+.hole-floor {
   position: absolute;
-  left: 16%;
-  top: 16%;
-  width: 68%;
-  height: 68%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #1a100c, #000 72%);
-  box-shadow: inset 0 10px 14px rgba(0, 0, 0, 0.85), 0 0 0 5px rgba(74, 46, 26, 0.9);
-  transform: scale(0.12);
-  animation: hole-drop 0.62s cubic-bezier(0.18, 0.8, 0.22, 1) 0.12s forwards;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.hole-shard {
+  box-shadow: inset 0 0 0 1px rgba(74, 46, 26, 0.35);
+  transform-origin: 50% 40%;
+  animation: tile-fall 0.62s cubic-bezier(0.45, 0.02, 0.8, 0.35) 0.5s forwards;
+}
+
+.hole-shard:nth-child(2) { animation-delay: 0.56s; }
+.hole-shard:nth-child(3) { animation-delay: 0.62s; }
+.hole-shard:nth-child(4) { animation-delay: 0.7s; }
+
+.hole-cracks {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hole-cracks path {
+  fill: none;
+  stroke: #2a160e;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 140;
+  stroke-dashoffset: 140;
+  animation: crack-draw 0.4s ease-out forwards;
+}
+
+@keyframes crack-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes tile-fall {
+  0% { transform: none; opacity: 1; }
+  100% { transform: translate(var(--dx), 62%) rotate(var(--rot)) scale(0.78); opacity: 0; }
+}
+
+@keyframes pit-show {
+  to { opacity: 1; }
 }
 
 .frost-burst {
@@ -7302,10 +7527,6 @@ body.is-stamped {
 @keyframes mine-sweep {
   from { top: -30%; }
   to { top: 108%; }
-}
-
-@keyframes hole-drop {
-  to { transform: scale(1); }
 }
 
 @keyframes frost-spike {

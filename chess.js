@@ -290,13 +290,14 @@
     mine: { name: "Mines", weight: 5, blurb: "Place a 4 by 4 minesweeper patch. It stays for 15 moves. A piece that steps on a mine is destroyed." },
     tess: { name: "Tesseract", weight: 5, blurb: "The screen folds through a tesseract and five pieces scramble to empty squares. It will not leave the side to move in check." },
     boom: { name: "Dynamite", weight: 5, blurb: "Throw dynamite at an enemy pawn. The pawn is removed." },
-    hole: { name: "Hole", weight: 5, blurb: "Remove a 2 by 2 patch for 5 moves. Pawns fall in. Other pieces cannot enter or pass through it." },
+    hole: { name: "Hole", weight: 5, blurb: "Remove a 2 by 2 patch for 5 moves. Pawns fall in. Other pieces cannot enter or pass through it. It cannot cover another side's home rank, or the pawn rank in front of it." },
     frost: { name: "Freeze", weight: 5, blurb: "Freeze an enemy piece, not the king, for 4 moves. It cannot move, but it still attacks." },
     rewind: { name: "Rewind", weight: 5, blurb: "Undo the last full round. Two players go back two moves, three go back three, and four go back four. This still spends your turn." },
     snipe: { name: "Sniper", weight: 1, blurb: "Choose any piece except a king. A rifle cocks, aims, and removes it." },
     decoy: { name: "Decoy", weight: 5, blurb: "Plant a fake piece on an empty square for 15 moves. A piece that captures it is destroyed too. A king captures it and stays." },
     gamble: { name: "Gamble", weight: 5, blurb: "A pawn spins through pieces, slower and slower, then becomes one at random. Sometimes the pawn is deleted." },
     spark: { name: "Firework", weight: 5, blurb: "Strap a firework to one of your pawns. It flies in a straight line toward the enemy. If it hits a piece, both are destroyed in a burst. If the path is empty, only the pawn is lost." },
+    dash: { name: "Dash", weight: 0.2, blurb: "Legendary, and rarer than the rare powers. Choose a pawn, then a direction: forward, up, or down. It dashes up to three squares that way, taking every piece in the way. A board edge or a hole is a wall, and the dash ends there." },
     puppet: { name: "Puppet", weight: 5, blurb: "Choose an enemy pawn, then move it one step with that pawn's own moves. Captures and promotion count. This spends your turn." },
     feather: { name: "Feather", weight: 5, blurb: "A feather sits on the piece you choose for 5 moves. That piece can jump over any piece, yours or the enemy's. A king or a pawn shows a circle on the square just past a piece in its way." },
     storm: { name: "Storm", weight: 5, blurb: "Every pawn of yours steps one square forward when the square ahead is empty." },
@@ -409,10 +410,20 @@
   }
 
   function holeOk(side, f, r) {
-    if (f < 0 || r < 0 || f > boardN() - 2 || r > boardN() - 2) return false;
-    if (seats > 2) return true;
-    if (side === "w") return f + 1 <= 5;
-    return f >= 2;
+    const n = boardN();
+    if (f < 0 || r < 0 || f > n - 2 || r > n - 2) return false;
+    const covers = (axis, a, b) => {
+      const cells = axis === "f" ? [f, f + 1] : [r, r + 1];
+      return cells.some((cell) => cell === a || cell === b);
+    };
+    return seatList().every((seat) => {
+      if (seat === side) return true;
+      const [df, dr] = stepOf(seat);
+      if (df === 1) return !covers("f", 0, 1);
+      if (df === -1) return !covers("f", n - 2, n - 1);
+      if (dr === 1) return !covers("r", 0, 1);
+      return !covers("r", n - 2, n - 1);
+    });
   }
 
   function snapBoard(state) {
@@ -571,9 +582,6 @@
       }
       case "pawn":
       case "wisp": {
-        if (type === "pawn" && seats > 2 && piece.moved) {
-          return pawnPlus(piece).some(([cf, cr]) => tf === f + cf && tr === r + cr);
-        }
         const [sf, sr] = pawnFace(piece);
         if (sf !== 0) {
           if (tf === f + sf && Math.abs(tr - r) === 1) return true;
@@ -699,11 +707,38 @@
       pawnPlus(piece).forEach(([cf, cr]) => {
         const tf = f + cf;
         const tr = r + cr;
-        if (!onBoard(tf, tr) || holeAt(state, tf, tr)) return;
-        const occ = state.board[tf][tr] || decoyAt(state, tf, tr);
-        if (occ && occ.side === piece.side) return;
+        if (!onBoard(tf, tr) || holeAt(state, tf, tr) || bodyAt(state, tf, tr)) return;
         moves.push({ fromF: f, fromR: r, toF: tf, toR: tr, kind: "move" });
       });
+      const [faceF, faceR] = pawnFace(piece);
+      const caps = faceF !== 0 ? [[faceF, -1], [faceF, 1]] : [[-1, faceR], [1, faceR]];
+      caps.forEach(([cf, cr]) => {
+        const tf = f + cf;
+        const tr = r + cr;
+        if (!onBoard(tf, tr) || holeAt(state, tf, tr)) return;
+        const occ = state.board[tf][tr] || decoyAt(state, tf, tr);
+        if (occ && occ.side !== piece.side) {
+          moves.push({ fromF: f, fromR: r, toF: tf, toR: tr, kind: "move" });
+        }
+      });
+      if (state.ep) {
+        caps.forEach(([cf, cr]) => {
+          const tf = f + cf;
+          const tr = r + cr;
+          if (tf === state.ep.landF && tr === state.ep.landR && onBoard(tf, tr) && !bodyAt(state, tf, tr)) {
+            moves.push({
+              fromF: f,
+              fromR: r,
+              toF: tf,
+              toR: tr,
+              kind: "ep",
+              ep: true,
+              vicF: state.ep.vicF,
+              vicR: state.ep.vicR,
+            });
+          }
+        });
+      }
       return moves;
     }
     const [df, dr] = pawnFace(piece);
@@ -1082,7 +1117,7 @@
       const king = findKing(next, next.turn);
       if (!king) score += 800;
       else if (inCheck(next, next.turn)) {
-        score += legalMoves(next).length === 0 ? 800 : 3;
+        score += legalMoves(next).length === 0 ? 800 : 14;
       }
       const end = chain.length ? chain[chain.length - 1] : null;
       const landF = end ? end.f : (move.extra ? move.extra.f : move.toF);
@@ -1123,6 +1158,7 @@
   let mode = "pvp";
   let taken = [];
   let takeGen = 0;
+  let lastCapturePly = 0;
   let faceGen = 0;
   let faceShift = 0;
   let kitW = null;
@@ -1141,6 +1177,10 @@
   let aim = null;
   let gambleReel = null;
   let detailId = null;
+  let freshDeal = {};
+  let arriving = null;
+  let dealTimer = 0;
+  let dealClocks = [];
   let ghost = null;
   let busy = false;
   let poolPick = [];
@@ -1350,7 +1390,9 @@
 
   function noteTake(by, type, how, owner) {
     if (!by || !type) return;
-    taken.push({ by, type, how, owner: owner || other(by), gen: takeGen });
+    const ply = state && state.ply != null ? state.ply : 0;
+    taken.push({ by, type, how, owner: owner || other(by), gen: takeGen, ply });
+    if (ply > lastCapturePly) lastCapturePly = ply;
   }
 
   function noteMoveTakes(move, how) {
@@ -1623,6 +1665,10 @@
         }
         if (part.kind === "rocket") {
           drawRocket(part, lay, elapsed);
+          return;
+        }
+        if (part.kind === "dash") {
+          drawDash(part, lay, elapsed);
           return;
         }
         if (part.drop && elapsed >= part.drop.t) {
@@ -1934,6 +1980,132 @@
       ? Math.atan2(-dr, df || 0.0001) + Math.PI / 2 + Math.sin(elapsed / 140) * 0.06
       : Math.sin(elapsed / 160) * 0.18;
     drawPiece(x, y, part.piece, lay, Math.max(0, fade), ctx, spin, 1 + Math.sin(elapsed * 0.045) * (vertical ? 0.06 : 0.1));
+  }
+
+  function drawDash(part, lay, elapsed) {
+    const squares = part.squares;
+    const wind = part.wind || 260;
+    const flight = part.flight || 240;
+    const travel = elapsed <= wind ? 0 : Math.min(1, (elapsed - wind) / flight);
+    const snap = 1 - Math.pow(1 - travel, 4);
+    const span = Math.max(1, squares.length - 1);
+    const pos = snap * span;
+    const index = Math.min(span - 1, Math.floor(pos));
+    const local = squares.length < 2 ? 1 : pos - index;
+    const a = squares[Math.min(index, squares.length - 1)];
+    const b = squares[Math.min(index + 1, squares.length - 1)];
+    const f = a.f + (b.f - a.f) * local;
+    const r = a.r + (b.r - a.r) * local;
+    const here = center(f, r, lay);
+    const ang = Math.atan2(-(part.dr || 0), part.df || 0.0001);
+    const home = center(squares[0].f, squares[0].r, lay);
+    if (elapsed < wind) {
+      const u = elapsed / wind;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const glow = ctx.createRadialGradient(home.x, home.y, 2, home.x, home.y, lay.cell * (0.25 + u * 0.7));
+      glow.addColorStop(0, `rgba(255, 255, 255, ${0.55 * u})`);
+      glow.addColorStop(0.35, `rgba(150, 190, 255, ${0.4 * u})`);
+      glow.addColorStop(1, "rgba(120, 60, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(home.x, home.y, lay.cell * (0.3 + u * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+      for (let s = 0; s < 10; s += 1) {
+        const orbit = u * 9 + s * 0.7;
+        const rad = lay.cell * (0.18 + (s % 3) * 0.12);
+        ctx.fillStyle = s % 2 ? "#fff" : "#d7b3ff";
+        ctx.globalAlpha = 0.35 + u * 0.65;
+        ctx.beginPath();
+        ctx.arc(home.x + Math.cos(orbit) * rad, home.y + Math.sin(orbit) * rad * 0.62, s % 3 === 0 ? 2.4 : 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      drawPiece(home.x, home.y, part.piece, lay, 1);
+      return;
+    }
+    const age = elapsed - wind - flight;
+    const trailAlpha = age <= 0 ? 1 : Math.max(0, 1 - age / 420);
+    ctx.save();
+    ctx.globalAlpha = 0.95 * trailAlpha;
+    const ribbon = ctx.createLinearGradient(home.x, home.y, here.x, here.y);
+    ribbon.addColorStop(0, "rgba(88, 28, 180, 0)");
+    ribbon.addColorStop(0.4, "rgba(124, 58, 237, 0.72)");
+    ribbon.addColorStop(0.75, "rgba(34, 211, 238, 0.85)");
+    ribbon.addColorStop(1, "rgba(255, 255, 255, 0.95)");
+    ctx.strokeStyle = ribbon;
+    ctx.lineWidth = lay.cell * 0.38;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(home.x, home.y);
+    ctx.lineTo(here.x, here.y);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(2, lay.cell * 0.08);
+    ctx.strokeStyle = "rgba(255,255,255,0.92)";
+    ctx.stroke();
+    ctx.globalCompositeOperation = "lighter";
+    for (let g = 6; g >= 1; g -= 1) {
+      const back = g * 0.22;
+      const ghost = center(f - (part.df || 0) * back, r - (part.dr || 0) * back, lay);
+      ctx.globalAlpha = 0.28 * trailAlpha;
+      ctx.fillStyle = g % 2 ? "#22d3ee" : "#c084fc";
+      ctx.beginPath();
+      ctx.ellipse(ghost.x, ghost.y, lay.cell * 0.34, lay.cell * 0.16, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.85 * trailAlpha;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    for (let s = 0; s < 9; s += 1) {
+      const side = (s - 4) * lay.cell * 0.075;
+      const ox = Math.cos(ang + Math.PI / 2) * side;
+      const oy = Math.sin(ang + Math.PI / 2) * side;
+      ctx.strokeStyle = s % 2 ? "rgba(255,255,255,0.9)" : "rgba(125, 211, 252, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(home.x + ox, home.y + oy);
+      ctx.lineTo(here.x - Math.cos(ang) * lay.cell * 0.15 + ox * 0.2, here.y - Math.sin(ang) * lay.cell * 0.15 + oy * 0.2);
+      ctx.stroke();
+    }
+    const end = squares[squares.length - 1];
+    for (let s = 0; s < 14; s += 1) {
+      const t = (snap * 0.9 + s * 0.07) % 1;
+      if (t > snap + 0.02) continue;
+      const sf = squares[0].f + (end.f - squares[0].f) * t;
+      const sr = squares[0].r + (end.r - squares[0].r) * t;
+      const star = center(sf, sr, lay);
+      const wob = Math.sin(elapsed * 0.05 + s) * lay.cell * 0.1;
+      ctx.globalAlpha = (0.55 + 0.45 * Math.abs(Math.sin(elapsed * 0.03 + s))) * trailAlpha;
+      ctx.fillStyle = s % 3 === 0 ? "#fff" : (s % 3 === 1 ? "#67e8f9" : "#e9d5ff");
+      ctx.fillRect(star.x + wob - 1.2, star.y - 6, 2.4, 12);
+      ctx.fillRect(star.x + wob - 6, star.y - 1.2, 12, 2.4);
+    }
+    (part.hits || []).forEach((hit) => {
+      const at = wind + (hit.step / span) * flight;
+      if (elapsed < at) return;
+      const u = Math.min(1, (elapsed - at) / 280);
+      const spot = center(hit.f, hit.r, lay);
+      ctx.globalAlpha = (1 - u) * trailAlpha;
+      ctx.strokeStyle = "#f5f3ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, lay.cell * (0.16 + u * 0.85), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = u < 0.3 ? "#fff" : "#7c3aed";
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, lay.cell * (0.1 + u * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+    ctx.save();
+    const stretch = 1 + 0.7 * (age <= 0 ? 1 : Math.max(0, 1 - age / 220));
+    const squash = 1 - (stretch - 1) * 0.4;
+    const vertical = Math.abs(part.dr || 0) > Math.abs(part.df || 0);
+    ctx.translate(here.x, here.y);
+    ctx.scale(vertical ? squash : stretch, vertical ? stretch : squash);
+    ctx.translate(-here.x, -here.y);
+    drawPiece(here.x, here.y, part.piece, lay, 1);
+    ctx.restore();
   }
 
   function drawTake(part, lay, elapsed) {
@@ -2689,12 +2861,15 @@
           <p class="chess-kicker">Chess</p>
           <h2>A normal board</h2>
           <p>White sits on the left and moves first. Next you pick how many are playing, up to four. Three and four use a bigger board, each side a different color. Checkmate wins. With more than two, the last king left wins. Draw needs every side, and each bot has its own vote. Resign removes your king. If every side has only a king, the game draws.</p>
-          <button type="button" class="chess-go" data-act="pvp">Two players</button>
+          <button type="button" class="chess-go" data-act="pvp">Local</button>
           <button type="button" class="chess-go chess-ghost" data-act="cpu">Versus computer</button>
         </section>`;
-      dressRings();
-      return;
-    }
+    dressRings();
+    clearDeal();
+    freshDeal = {};
+    arriving = null;
+    return;
+  }
     const end = phase === "end";
     ui.innerHTML = `
       <div class="chess-hud">
@@ -2710,6 +2885,7 @@
     const status = ui.querySelector("[data-status]");
     if (status) status.textContent = statusText();
     dressRings();
+    queueDeal();
   }
 
   function promoMenu() {
@@ -2739,7 +2915,7 @@
 
   function rulesBody() {
     const lines = RULES.classic.map(([name, copy]) => `<li><strong>${name}.</strong> ${copy}</li>`).join("");
-    return `<h3>The pieces</h3><ul>${lines}</ul><p>You cannot leave your own king in check. A pawn that reaches the far side becomes a queen, a rook, a bishop, or a knight. Only checkmate wins. With three or four players the board is bigger, each army has its own color, and the last king left wins. In those games a pawn's first move is one or two squares straight forward, the same as a normal pawn. After that it moves one square up, down, left, or right, and captures the same way, but it cannot step back toward its own side. Before those games start, the board pauses. Left click a color to switch it between a player and a bot, then press ready. Draw, above the board, goes through when every side has pressed it. Each bot has its own vote. A bot usually leaves Draw alone, and it is more likely to press when it has few pieces left. It can also press first. Resign removes your own king. A bot can resign at any time, but almost never does. If every side has only a king, the game draws on its own.</p><p>After both sides have moved, three powers sit at the bottom. Using one spends your turn, and the other two lock. Four moves later, three different powers from the powers in this game arrive. Right click a card to read it.</p><p>Decoy leaves a fake piece for 15 moves. Taking it destroys the taker too, unless the taker is a king. Gamble spins a pawn into a random piece, and sometimes removes it. Firework straps a rocket to your pawn and sends it straight at the enemy. Puppet moves an enemy pawn. Feather lets a piece jump over any piece for five moves. Storm steps every pawn forward. Curse turns a piece, not a pawn, into a king or a pawn for four moves. Banish sends a piece home. Combo does not spend your turn. It marks a pawn or a knight for 4 of that side's moves. A pawn keeps capturing forward, up to three pieces. A knight steps forward, then captures in an L, and can do that again, up to three pieces. Misfile swaps two of your pieces, not the king. Flood hides a 2 by 3 patch that cannot cover a king, warns after 1 to 6 moves, gives both players one more move, then destroys everything there. Smoke covers a 2 by 2 patch for 5 moves. The player who placed it can see inside. The other player cannot.</p>`;
+    return `<h3>The pieces</h3><ul>${lines}</ul><p>You cannot leave your own king in check. A pawn that reaches the far side becomes a queen, a rook, a bishop, or a knight. Only checkmate wins. With three or four players the board is bigger, each army has its own color, and the last king left wins. In those games a pawn's first move is one or two squares straight forward, the same as a normal pawn. After that it moves one square forward or to either side, and it cannot step back toward its own side. It still captures diagonally forward, like a normal pawn. Before those games start, the board pauses. Left click a color to switch it between a player and a bot, then press ready. Draw, above the board, goes through when every side has pressed it. Each bot has its own vote. A bot keeps playing toward check, so a draw is rare. It can offer one when few pieces are left and nobody has captured for 8 moves, and even then it often keeps playing. It can press first. Resign removes your own king. A bot can resign at any time, but almost never does. If every side has only a king, the game draws on its own.</p><p>After both sides have moved, three powers sit at the bottom. With three players they arrive after each side has moved once. With four players they arrive after two full rounds. Using one spends your turn, and the other two lock. Four moves later, three different powers from the powers in this game arrive. In a four player game that wait is eight moves. Right click a card to read it. Dash is legendary and much rarer than Sniper or Flood. Choose a pawn. It streaks up to three squares forward, up, or down, takes every piece in the way, and stops early if the next square is off the board or a hole.</p><p>Decoy leaves a fake piece for 15 moves. Taking it destroys the taker too, unless the taker is a king. Gamble spins a pawn into a random piece, and sometimes removes it. Firework straps a rocket to your pawn and sends it straight at the enemy. Dash is legendary and very rare. A pawn streaks three squares forward, takes every piece in the way, and stops early at the edge of the board or a hole. Puppet moves an enemy pawn. Feather lets a piece jump over any piece for five moves. Storm steps every pawn forward. Curse turns a piece, not a pawn, into a king or a pawn for four moves. Banish sends a piece home. Combo does not spend your turn. It marks a pawn or a knight for 4 of that side's moves. A pawn keeps capturing forward, up to three pieces. A knight steps forward, then captures in an L, and can do that again, up to three pieces. Misfile swaps two of your pieces, not the king. Flood hides a 2 by 3 patch that cannot cover a king, warns after 1 to 6 moves, gives both players one more move, then destroys everything there. Smoke covers a 2 by 2 patch for 5 moves. The player who placed it can see inside. The other player cannot.</p>`;
   }
 
   function syncHud() {
@@ -2770,11 +2946,15 @@
     phase = "play";
     taken = [];
     takeGen = 0;
+    lastCapturePly = 0;
     busy = true;
     drawVotes = { w: false, b: false, r: false, u: false };
     clearDrawTimers();
     finale = null;
     endHow = null;
+    freshDeal = {};
+    arriving = null;
+    clearDeal();
     resetBots();
     if (poolPick.length >= 6) state.pool = poolPick.slice();
     render();
@@ -3006,6 +3186,16 @@
     }
   }
 
+  function firstPowersAt() {
+    if (seats === 4) return 8;
+    if (seats === 3) return 3;
+    return 2;
+  }
+
+  function nextPowersIn() {
+    return seats === 4 ? 8 : 4;
+  }
+
   function refreshHands() {
     if (!state.pool || state.pool.length < 6) return;
     seatList().forEach((side) => {
@@ -3014,13 +3204,178 @@
         const rest = state.pool.filter((id) => !seal.prev.includes(id));
         state.hands[side] = rest.length >= 3 ? pickWeighted(rest, 3) : pickWeighted(state.pool, 3);
         state.seal[side] = null;
+        freshDeal[side] = state.hands[side].join("|");
       }
     });
-    if (state.ply >= 2 && !state.hands.w) {
+    if (state.ply >= firstPowersAt() && !state.hands.w) {
       seatList().forEach((side) => {
         state.hands[side] = pickWeighted(state.pool, 3);
+        freshDeal[side] = state.hands[side].join("|");
       });
     }
+  }
+
+  function clearDeal() {
+    dealClocks.forEach((id) => window.clearTimeout(id));
+    dealClocks = [];
+    window.clearTimeout(dealTimer);
+    dealTimer = 0;
+    const layer = document.querySelector(".deal-flight");
+    if (layer) layer.remove();
+  }
+
+  function dealLater(ms, fn) {
+    const id = window.setTimeout(() => {
+      dealClocks = dealClocks.filter((item) => item !== id);
+      fn();
+    }, ms);
+    dealClocks.push(id);
+  }
+
+  function dealRarity(id) {
+    const weight = POWER[id] ? POWER[id].weight : 5;
+    if (weight <= 0.25) return "legend";
+    if (weight <= 1) return "rare";
+    return "";
+  }
+
+  function queueDeal() {
+    if (!arriving || phase !== "play") return;
+    const key = `${arriving.side}:${arriving.key}`;
+    if (reduceMotion) {
+      delete freshDeal[arriving.side];
+      arriving = null;
+      return;
+    }
+    const live = document.querySelector(".deal-flight");
+    if (live && live.dataset.key === key) return;
+    clearDeal();
+    const cards = [...ui.querySelectorAll(".power-card.is-inbound")];
+    if (!cards.length || !cards[0].getBoundingClientRect().width) return;
+    const spots = cards.map((card) => ({
+      rect: card.getBoundingClientRect(),
+      html: card.innerHTML,
+      className: card.className.replace(" is-inbound", ""),
+      id: card.dataset.id,
+      rarity: dealRarity(card.dataset.id),
+    }));
+    const layer = document.createElement("div");
+    layer.className = "deal-flight";
+    layer.dataset.key = key;
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    const fanGap = Math.min(164, Math.max(112, (window.innerWidth - 164) / 2));
+    const duration = 2360;
+    const stack = [
+      { x: -11, y: 5, tilt: -8, z: 1 },
+      { x: 0, y: 0, tilt: 1.5, z: 2 },
+      { x: 9, y: -4, tilt: 7, z: 3 },
+    ];
+    const ghosts = spots.map((spot, i) => {
+      const card = document.createElement("div");
+      const pile = stack[i] || stack[1];
+      card.className = `deal-card${spot.rarity ? ` is-${spot.rarity}` : ""}`;
+      card.style.zIndex = String(pile.z);
+      card.style.width = `${spot.rect.width}px`;
+      card.style.height = `${spot.rect.height}px`;
+      card.innerHTML = `<div class="deal-flip"><div class="deal-face deal-front ${spot.className}">${spot.html}<span class="deal-flash"></span></div><div class="deal-face deal-back"><span class="deal-crest">U.G.</span></div></div><span class="deal-streak"></span><span class="deal-burst"><b></b><em></em>${"<i></i>".repeat(12)}</span><span class="deal-lock"></span>`;
+      card.style.transform = `translate(-50%, -50%) translateY(-78vh) translate(${pile.x}px, ${pile.y}px) rotate(${pile.tilt}deg) scale(0.94)`;
+      card.querySelector(".deal-flip").style.transform = "rotateY(180deg)";
+      layer.appendChild(card);
+      return card;
+    });
+    document.body.appendChild(layer);
+    const clips = [];
+    ghosts.forEach((ghost, i) => {
+      const spot = spots[i];
+      const pile = stack[i] || stack[1];
+      const fan = (i - (ghosts.length - 1) / 2) * fanGap;
+      const dx = (spot.rect.left + spot.rect.width / 2) - cx;
+      const dy = (spot.rect.top + spot.rect.height / 2) - cy;
+      const pose = (shift, scale) => `translate(-50%, -50%) ${shift} translate(${pile.x}px, ${pile.y}px) rotate(${pile.tilt}deg) scale(${scale})`;
+      ghost.style.transform = pose("translateY(-78vh)", "0.94");
+      const flip = ghost.querySelector(".deal-flip");
+      flip.style.transform = "rotateY(180deg)";
+      clips.push(ghost.animate([
+        { transform: pose("translateY(-78vh)", "0.94"), offset: 0, easing: "cubic-bezier(0.42, 0, 0.78, 0.35)" },
+        { transform: pose("translateY(18px)", "1.04"), offset: 0.30, easing: "cubic-bezier(0.2, 0.85, 0.28, 1)" },
+        { transform: pose("", "1"), offset: 0.40, easing: "cubic-bezier(0.16, 0.78, 0.2, 1)" },
+        { transform: `translate(-50%, -50%) translate(${fan}px, 0px) rotate(0deg) scale(1.14)`, offset: 0.68, easing: "linear" },
+        { transform: `translate(-50%, -50%) translate(${fan}px, 0px) rotate(0deg) scale(1.14)`, offset: 0.76, easing: "cubic-bezier(0.62, 0.02, 0.18, 1)" },
+        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy + 8}px) scale(0.94)`, offset: 0.93, easing: "cubic-bezier(0.16, 0.9, 0.28, 1)" },
+        { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(1)`, offset: 1 },
+      ], { duration, fill: "both", easing: "linear" }));
+      clips.push(flip.animate([
+        { transform: "rotateY(180deg)", offset: 0 },
+        { transform: "rotateY(180deg)", offset: 0.40, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+        { transform: "rotateY(-14deg)", offset: 0.60 },
+        { transform: "rotateY(0deg)", offset: 0.70 },
+        { transform: "rotateY(0deg)", offset: 1 },
+      ], { duration, fill: "both", easing: "linear" }));
+      const streak = ghost.querySelector(".deal-streak");
+      clips.push(streak.animate([
+        { opacity: 0, transform: "scaleY(0.35)" },
+        { opacity: 0.9, transform: "scaleY(1.05)", offset: 0.42 },
+        { opacity: 0, transform: "scaleY(1.35)" },
+      ], { duration: 460, delay: duration * 0.76, fill: "both", easing: "ease-out" }));
+      const lock = ghost.querySelector(".deal-lock");
+      clips.push(lock.animate([
+        { opacity: 0, transform: "scale(1.4)" },
+        { opacity: 1, transform: "scale(0.96)", offset: 0.38 },
+        { opacity: 0, transform: "scale(1.18)" },
+      ], { duration: 420, delay: duration * 0.90, fill: "both", easing: "cubic-bezier(0.16, 0.84, 0.24, 1)" }));
+      if (!spot.rarity) return;
+      const burstAt = duration * 0.56;
+      const reach = spot.rarity === "legend" ? 132 : 92;
+      dealLater(burstAt, () => {
+        if (!ghost.isConnected) return;
+        const core = ghost.querySelector(".deal-burst b");
+        const boom = spot.rarity === "legend" ? 560 : 440;
+        core.animate([
+          { opacity: 0.2, transform: "scale(0.15)" },
+          { opacity: 1, transform: "scale(1.7)", offset: 0.2 },
+          { opacity: 0, transform: spot.rarity === "legend" ? "scale(4.2)" : "scale(3.1)" },
+        ], { duration: boom, fill: "both", easing: "cubic-bezier(0.1, 0.7, 0.2, 1)" });
+        ghost.querySelector(".deal-burst em").animate([
+          { opacity: 0.95, transform: "scale(0.2)" },
+          { opacity: 0, transform: spot.rarity === "legend" ? "scale(3.4)" : "scale(2.5)" },
+        ], { duration: boom, fill: "both", easing: "cubic-bezier(0.12, 0.6, 0.2, 1)" });
+        ghost.querySelectorAll(".deal-burst i").forEach((shard, n) => {
+          const count = spot.rarity === "legend" ? 12 : 8;
+          if (n >= count) return;
+          const ang = (Math.PI * 2 * n) / count + (n % 2 ? 0.18 : 0);
+          const dist = reach + (n % 3) * 18;
+          shard.animate([
+            { opacity: 1, transform: "translate(0px, 0px) scale(1) rotate(0deg)" },
+            { opacity: 0, transform: `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px) scale(0.25) rotate(${220 + n * 28}deg)` },
+          ], { duration: spot.rarity === "legend" ? 560 : 460, fill: "both", easing: "cubic-bezier(0.12, 0.72, 0.18, 1)" });
+        });
+        const flash = ghost.querySelector(".deal-flash");
+        flash.animate([
+          { opacity: 0 },
+          { opacity: spot.rarity === "legend" ? 0.95 : 0.72, offset: 0.18 },
+          { opacity: 0 },
+        ], { duration: 380, fill: "both" });
+      });
+    });
+    sfx("whoosh");
+    dealLater(700, () => { if (layer.isConnected) sfx("pop"); });
+    dealLater(1040, () => { if (layer.isConnected) sfx("blip"); });
+    dealLater(duration * 0.56, () => {
+      if (!layer.isConnected) return;
+      if (spots.some((spot) => spot.rarity === "rare")) sfx("boom");
+      if (spots.some((spot) => spot.rarity === "legend")) sfx("sparkle");
+    });
+    dealLater(duration * 0.76, () => { if (layer.isConnected) sfx("slide"); });
+    dealLater(duration * 0.92, () => { if (layer.isConnected) sfx("bolt"); });
+    dealTimer = window.setTimeout(() => {
+      clips.forEach((clip) => clip.cancel());
+      if (layer.isConnected) layer.remove();
+      if (!arriving || `${arriving.side}:${arriving.key}` !== key) return;
+      delete freshDeal[arriving.side];
+      arriving = null;
+      render();
+    }, duration + 50);
   }
 
   function minedSquare(boardState, f, r) {
@@ -3552,13 +3907,35 @@
     return n;
   }
 
-  function botDrawChance(side) {
-    const n = armySize(side);
-    if (n <= 1) return 0.62;
-    if (n <= 2) return 0.34;
-    if (n <= 4) return 0.12;
-    if (n <= 7) return 0.04;
-    return 0.012;
+  function boardPieces() {
+    let n = 0;
+    eachPiece(state, (piece) => { n += 1; });
+    return n;
+  }
+
+  function botCanCheck() {
+    if (!state) return false;
+    const moves = legalMoves(state);
+    for (let i = 0; i < moves.length; i += 1) {
+      const move = moves[i];
+      const chain = planCombo(state, move) || [];
+      const planned = chain.length ? { ...move, chain } : move;
+      const next = cloneState(state);
+      const side = applyCore(next, planned);
+      if (chain.length) applyChain(next, planned, false);
+      finishTurn(next, side);
+      if (findKing(next, next.turn) && inCheck(next, next.turn)) return true;
+    }
+    return false;
+  }
+
+  function botDrawChance() {
+    if (!state || state.ply - lastCapturePly < 8) return 0;
+    const total = boardPieces();
+    if (total > 10) return 0;
+    if (total <= 4) return 0.22;
+    if (total <= 7) return 0.14;
+    return 0.08;
   }
 
   function botResignChance(side) {
@@ -3587,7 +3964,7 @@
     livingSides().filter((side) => bots[side] && !drawVotes[side]).forEach((side, i) => {
       const id = window.setTimeout(() => {
         if (!state || phase !== "play" || drawVotes[side] || !findKing(state, side)) return;
-        if (Math.random() < botDrawChance(side)) castDraw(side);
+        if (Math.random() < botDrawChance()) castDraw(side);
       }, 480 + i * 520);
       drawTimers.push(id);
     });
@@ -3641,7 +4018,7 @@
       resignSide(side);
       return;
     }
-    if (!drawVotes[side] && Math.random() < botDrawChance(side)) {
+    if (!drawVotes[side] && !botCanCheck() && Math.random() < botDrawChance()) {
       castDraw(side);
       if (phase !== "play") return;
     }
@@ -3856,6 +4233,7 @@
       decoy: '<circle cx="16" cy="12" r="5"/><path d="M8 26c1.4-6 14.6-6 16 0"/><path d="M21 7l5-4"/>',
       gamble: '<rect x="5" y="7" width="6" height="18" rx="1"/><rect x="13" y="7" width="6" height="18" rx="1"/><rect x="21" y="7" width="6" height="18" rx="1"/>',
       spark: '<path d="M16 2l2.2 7.2H26l-6 4.6 2.3 7.2L16 17.2 9.7 21l2.3-7.2-6-4.6h7.8z"/>',
+      dash: '<path d="M4 16h10M18 8l8 8-8 8"/><path d="M8 10l4 6-4 6M12 7l5 9-5 9"/>',
       puppet: '<circle cx="16" cy="8" r="3"/><path d="M16 11v4M10 16h12M12 16l-3 8M20 16l3 8M16 15v8"/>',
       feather: '<path d="M8 24c8-2 12-10 16-18"/><path d="M14 20c2-4 6-8 12-12M12 16c3-2 7-4 12-6"/>',
       storm: '<path d="M6 20h14a5 5 0 0 0 0-10 6 6 0 0 0-11-2A4 4 0 0 0 6 20z"/><path d="M10 24h8M12 28h4"/>',
@@ -3879,6 +4257,7 @@
     if (aim.id === "decoy") return "plant a fake piece on an empty square";
     if (aim.id === "gamble") return "choose one of your pawns";
     if (aim.id === "spark") return "strap a firework to one of your pawns";
+    if (aim.id === "dash") return aim.from ? "click forward, up, or down" : "choose a pawn, then a direction";
     if (aim.id === "puppet") return aim.from ? "move that pawn" : "choose an enemy pawn";
     if (aim.id === "feather") return "choose one of your pieces";
     if (aim.id === "curse") return "curse an enemy piece, not a king or a pawn";
@@ -4023,7 +4402,7 @@
     tickFloods(true);
     finishTurn(state, side);
     spendCombo(side);
-    if (hand) state.seal[side] = { until: state.ply + 4, prev: hand };
+    if (hand) state.seal[side] = { until: state.ply + nextPowersIn(), prev: hand };
     aim = null;
     ghost = null;
     selected = null;
@@ -4070,12 +4449,15 @@
     }
     const lock = sealed(side);
     const left = lock ? state.seal[side].until - state.ply : 0;
+    const key = state.hands[side].join("|");
+    const inbound = !reduceMotion && freshDeal[side] === key;
+    if (inbound) arriving = { side, key };
     const cards = state.hands[side].map((id) => {
       const armed = aim && aim.id === id ? " is-armed" : "";
       const open = detailId === id ? " is-open" : "";
       const cold = id === "rewind" && !rewindOk();
       const hint = !lock && cold ? (seats > 2 ? `Need ${seats} moves` : "No moves to undo") : "Right click for details";
-      return `<button type="button" class="power-card pow-${id}${armed}${open}" data-act="card" data-id="${id}" ${lock || cold ? "disabled" : ""}><span class="pow-seal">${glyph(id)}</span><strong>${POWER[id].name}</strong><em>${hint}</em></button>`;
+      return `<button type="button" class="power-card pow-${id}${armed}${open}${inbound ? " is-inbound" : ""}" data-act="card" data-id="${id}" ${lock || cold ? "disabled" : ""}><span class="pow-seal">${glyph(id)}</span><strong>${POWER[id].name}</strong><em>${hint}</em></button>`;
     }).join("");
     const note = lock ? `New powers in ${left}` : "Use one. It spends the turn.";
     const shown = detailId && POWER[detailId] ? POWER[detailId] : null;
@@ -4442,6 +4824,118 @@
     ctx.restore();
   }
 
+  function jag(n) {
+    const x = Math.sin(n * 12.9898) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function squarePaint(f, r) {
+    return (f + r) % 2 === 0 ? "#f3e6c8" : "#b58863";
+  }
+
+  function traceRim(pts) {
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  }
+
+  function drawBrokenHole(lay, hole) {
+    const cell = lay.cell;
+    const x0 = lay.ox + hole.f * cell;
+    const y0 = cellY(hole.r + 1, lay);
+    const w = cell * 2;
+    const h = cell * 2;
+    const cx = x0 + w / 2;
+    const cy = y0 + h / 2;
+    const seed = hole.f * 19 + hole.r * 37 + 3;
+    const pts = [];
+    for (let i = 0; i < 22; i += 1) {
+      const a = (Math.PI * 2 * i) / 22 - Math.PI / 2;
+      const n = jag(seed + i * 4.7);
+      const rx = cell * (0.58 + n * 0.5);
+      const ry = cell * (0.52 + jag(seed + i * 2.2) * 0.46);
+      const x = Math.max(x0 + cell * 0.05, Math.min(x0 + w - cell * 0.05, cx + Math.cos(a) * rx));
+      const y = Math.max(y0 + cell * 0.05, Math.min(y0 + h - cell * 0.05, cy + Math.sin(a) * ry));
+      pts.push({ x, y });
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, w, h);
+    ctx.clip();
+    for (let df = 0; df < 2; df += 1) {
+      for (let dr = 0; dr < 2; dr += 1) {
+        const file = hole.f + df;
+        const rank = dr === 0 ? hole.r + 1 : hole.r;
+        ctx.fillStyle = squarePaint(file, rank);
+        ctx.fillRect(x0 + df * cell, y0 + dr * cell, cell + 0.5, cell + 0.5);
+      }
+    }
+    ctx.strokeStyle = "rgba(92, 60, 38, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0 + cell, y0);
+    ctx.lineTo(x0 + cell, y0 + h);
+    ctx.moveTo(x0, y0 + cell);
+    ctx.lineTo(x0 + w, y0 + cell);
+    ctx.stroke();
+    const pit = ctx.createRadialGradient(cx, cy - cell * 0.05, cell * 0.05, cx, cy, cell * 1.2);
+    pit.addColorStop(0, "#040302");
+    pit.addColorStop(0.5, "#120c09");
+    pit.addColorStop(1, "#24160f");
+    ctx.fillStyle = pit;
+    traceRim(pts);
+    ctx.fill();
+    ctx.lineJoin = "bevel";
+    ctx.strokeStyle = "#4a2e1c";
+    ctx.lineWidth = Math.max(5, cell * 0.11);
+    traceRim(pts);
+    ctx.stroke();
+    ctx.strokeStyle = "#efe2c8";
+    ctx.lineWidth = Math.max(1.4, cell * 0.03);
+    traceRim(pts);
+    ctx.stroke();
+    pts.forEach((p, i) => {
+      if (i % 2) return;
+      const n = jag(seed + i * 8);
+      const file = p.x < cx ? hole.f : hole.f + 1;
+      const rank = p.y < cy ? hole.r + 1 : hole.r;
+      const s = cell * (0.07 + n * 0.09);
+      ctx.fillStyle = squarePaint(file, rank);
+      ctx.strokeStyle = "#5c3a22";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + (cx - p.x) * 0.16 + s * 0.4, p.y + (cy - p.y) * 0.05);
+      ctx.lineTo(p.x + (p.x - cx) * 0.08, p.y + (p.y - cy) * 0.1 + s * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.strokeStyle = "rgba(36, 18, 10, 0.92)";
+    ctx.lineWidth = Math.max(1.3, cell * 0.03);
+    ctx.lineCap = "round";
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = pts[i];
+      const ang = Math.atan2(p.y - cy, p.x - cx);
+      const len = cell * (0.16 + jag(seed + i * 3) * 0.34);
+      const x2 = p.x + Math.cos(ang) * len;
+      const y2 = p.y + Math.sin(ang) * len;
+      const bend = jag(seed + i + 6) - 0.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x - Math.cos(ang) * cell * 0.04, p.y - Math.sin(ang) * cell * 0.04);
+      ctx.quadraticCurveTo((p.x + x2) / 2 + bend * cell * 0.14, (p.y + y2) / 2 - bend * cell * 0.1, x2, y2);
+      ctx.stroke();
+      if (jag(seed + i * 7) > 0.45) {
+        const side = ang + (bend > 0 ? 0.7 : -0.7);
+        ctx.beginPath();
+        ctx.moveTo((p.x + x2) / 2, (p.y + y2) / 2);
+        ctx.lineTo((p.x + x2) / 2 + Math.cos(side) * cell * 0.14, (p.y + y2) / 2 + Math.sin(side) * cell * 0.14);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawMarks(lay) {
     if (!selected || !state) return;
     if (!smokeHides(selected.f, selected.r)) {
@@ -4493,30 +4987,7 @@
     if (!state) return;
     (state.holes || []).forEach((hole) => {
       if (state.ply >= hole.until) return;
-      const x = lay.ox + hole.f * lay.cell;
-      const top = cellY(hole.r + 1, lay);
-      const w = lay.cell * 2;
-      const h = lay.cell * 2;
-      ctx.fillStyle = "#24160f";
-      ctx.fillRect(x, top, w, h);
-      const cx = x + w / 2;
-      const cy = top + h / 2;
-      const pit = ctx.createRadialGradient(cx, cy - lay.cell * 0.12, lay.cell * 0.12, cx, cy, lay.cell * 1.05);
-      pit.addColorStop(0, "#050505");
-      pit.addColorStop(0.62, "#100c09");
-      pit.addColorStop(1, "#3a2618");
-      ctx.fillStyle = pit;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + lay.cell * 0.04, w * 0.42, h * 0.36, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(92, 60, 36, 0.95)";
-      ctx.lineWidth = Math.max(3, lay.cell * 0.07);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(214, 176, 124, 0.35)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - lay.cell * 0.02, w * 0.32, h * 0.2, 0, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
+      drawBrokenHole(lay, hole);
     });
     (state.mines || []).forEach((field) => {
       if (state.ply >= field.until) return;
@@ -4619,6 +5090,10 @@
     if (aim.id === "snipe") return !!(piece && piece.type !== "king");
     if (aim.id === "decoy") return !piece && !holeAt(state, f, r) && !decoyAt(state, f, r);
     if (aim.id === "gamble" || aim.id === "spark") return !!(piece && piece.side === state.turn && piece.type === "pawn");
+    if (aim.id === "dash") {
+      if (aim.from) return (aim.lanes || []).some((lane) => lane.steps.some((sq) => sq.f === f && sq.r === r));
+      return !!(piece && piece.side === state.turn && piece.type === "pawn" && dashOptions(piece, f, r).length);
+    }
     if (aim.id === "puppet") {
       if (aim.from) return (aim.moves || []).some((move) => move.toF === f && move.toR === r);
       return !!(piece && piece.side !== state.turn && piece.type === "pawn");
@@ -4631,8 +5106,69 @@
     return false;
   }
 
+  function drawDashArrow(x, y, df, dr, cell, hot) {
+    const ang = Math.atan2(-(dr || 0), df || 0.0001);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = hot ? "rgba(245, 243, 255, 0.95)" : "rgba(216, 180, 254, 0.92)";
+    ctx.strokeStyle = hot ? "#f5f3ff" : "#7c3aed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cell * 0.2, 0);
+    ctx.lineTo(-cell * 0.1, cell * 0.16);
+    ctx.lineTo(-cell * 0.1, -cell * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawDashAim(lay) {
+    const from = aim.from;
+    ctx.strokeStyle = "#c084fc";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(lay.ox + from.f * lay.cell + 3, cellY(from.r, lay) + 3, lay.cell - 6, lay.cell - 6);
+    (aim.lanes || []).forEach((lane) => {
+      const hot = !!(ghost && lane.steps.some((sq) => sq.f === ghost.f && sq.r === ghost.r));
+      const start = center(from.f, from.r, lay);
+      const tip = center(lane.steps[lane.steps.length - 1].f, lane.steps[lane.steps.length - 1].r, lay);
+      ctx.strokeStyle = hot ? "rgba(224, 196, 255, 0.95)" : "rgba(168, 85, 247, 0.7)";
+      ctx.lineWidth = hot ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.stroke();
+      lane.steps.forEach((sq) => {
+        const spot = center(sq.f, sq.r, lay);
+        const occ = state.board[sq.f][sq.r] || decoyAt(state, sq.f, sq.r);
+        ctx.beginPath();
+        if (occ) {
+          ctx.strokeStyle = hot ? "#f5f3ff" : "#c084fc";
+          ctx.lineWidth = 4;
+          ctx.arc(spot.x, spot.y, lay.cell * 0.4, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = hot ? "rgba(245, 243, 255, 0.95)" : "rgba(192, 132, 252, 0.9)";
+          ctx.arc(spot.x, spot.y, lay.cell * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      const first = center(lane.steps[0].f, lane.steps[0].r, lay);
+      const last = lane.steps[lane.steps.length - 1];
+      const end = center(last.f, last.r, lay);
+      drawDashArrow(first.x, first.y, lane.df, lane.dr, lay.cell, hot);
+      if (lane.steps.length > 1) drawDashArrow(end.x, end.y, lane.df, lane.dr, lay.cell * 1.15, hot);
+    });
+  }
+
   function drawAim(lay) {
-    if (!aim || (!ghost && !(aim.id === "misfile" && aim.from))) return;
+    if (!aim) return;
+    if (aim.id === "dash" && aim.from) {
+      drawDashAim(lay);
+      return;
+    }
+    if (!ghost && !(aim.id === "misfile" && aim.from)) return;
     const spots = [];
     if (aim.id === "mine" && ghost && ghost.f <= boardN() - 4 && ghost.r <= boardN() - 4) {
       for (let df = 0; df < 4; df += 1) for (let dr = 0; dr < 4; dr += 1) spots.push({ f: ghost.f + df, r: ghost.r + dr, ok: true });
@@ -4718,9 +5254,36 @@
       return;
     }
     const box = patchBox(f, r, 2, 2);
+    const shards = [];
+    for (let dr = 0; dr < 2; dr += 1) {
+      for (let df = 0; df < 2; df += 1) {
+        const file = f + df;
+        const rank = r + 1 - dr;
+        const dx = (df === 0 ? 1 : -1) * (10 + Math.round(jag(f + dr * 3 + df) * 8));
+        const rot = (df === 0 ? -1 : 1) * (6 + Math.round(jag(r + df * 5) * 8));
+        shards.push(`<i class="hole-shard" style="background:${squarePaint(file, rank)};--dx:${dx}px;--rot:${rot}deg"></i>`);
+      }
+    }
+    const cracks = [
+      [50, 52, 8, 18],
+      [50, 50, 92, 12],
+      [48, 50, 6, 78],
+      [52, 48, 94, 84],
+      [50, 50, 18, 96],
+      [50, 50, 84, 6],
+      [46, 54, 28, 4],
+      [54, 46, 74, 98],
+    ].map((line, i) => {
+      const [x0, y0, x1, y1] = line;
+      const mx = (x0 + x1) / 2 + (jag(f * 3 + i) - 0.5) * 22;
+      const my = (y0 + y1) / 2 + (jag(r * 5 + i) - 0.5) * 20;
+      return `<path style="animation-delay:${i * 0.045}s" d="M ${x0} ${y0} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x1} ${y1}"/>`;
+    }).join("");
     fx.hidden = false;
-    fx.innerHTML = `<div class="hole-break" style="left:${box.left}px;top:${box.top}px;width:${box.size}px;height:${box.tall}px"><i></i><i></i><i></i><b></b></div>`;
-    await wait(760);
+    fx.innerHTML = `<div class="hole-break" style="left:${box.left}px;top:${box.top}px;width:${box.size}px;height:${box.tall}px"><div class="hole-pit"></div><div class="hole-floor">${shards.join("")}</div><svg class="hole-cracks" viewBox="0 0 100 100" preserveAspectRatio="none">${cracks}</svg></div>`;
+    await wait(520);
+    sfx("crack");
+    await wait(680);
     clearFx();
   }
 
@@ -5343,6 +5906,7 @@
         state.smokes = (snap.smokes || []).map((smoke) => ({ ...smoke }));
         state.past = state.past.slice(0, -steps);
         taken = taken.filter((item) => item.gen <= (snap.takeGen || 0));
+        lastCapturePly = taken.reduce((max, item) => Math.max(max, item.ply || 0), 0);
         trail = [];
         resolve();
       };
@@ -5487,6 +6051,149 @@
     } else if (hit) {
       bursts.push({ f: hit.f, r: hit.r, t: performance.now(), kind: "firework", life: 780 });
       sfx("boom");
+    }
+    closePower(side);
+    return true;
+  }
+
+  function dashSteps(piece, f, r, dir) {
+    const [df, dr] = dir || pawnFace(piece);
+    const steps = [];
+    let cf = f;
+    let cr = r;
+    for (let i = 0; i < 3; i += 1) {
+      const nf = cf + df;
+      const nr = cr + dr;
+      if (!onBoard(nf, nr) || holeAt(state, nf, nr)) break;
+      steps.push({ f: nf, r: nr });
+      cf = nf;
+      cr = nr;
+    }
+    return { df, dr, steps };
+  }
+
+  function dashOptions(piece, f, r) {
+    return pawnPlus(piece).map(([df, dr]) => dashSteps(piece, f, r, [df, dr])).filter((lane) => lane.steps.length);
+  }
+
+  function aimDash(f, r) {
+    if (aim.from) {
+      const lane = (aim.lanes || []).find((item) => item.steps.some((sq) => sq.f === f && sq.r === r));
+      if (lane) {
+        runDash(aim.from.f, aim.from.r, false, [lane.df, lane.dr]);
+        return;
+      }
+      if (f === aim.from.f && r === aim.from.r) {
+        aim = { id: "dash" };
+        selected = null;
+        render();
+        return;
+      }
+    }
+    const piece = state.board[f] && state.board[f][r];
+    if (!piece || piece.side !== state.turn || piece.type !== "pawn") return;
+    const lanes = dashOptions(piece, f, r);
+    if (!lanes.length) return;
+    aim = { id: "dash", from: { f, r }, lanes };
+    selected = { f, r };
+    marks = [];
+    render();
+  }
+
+  async function runDash(f, r, bot, dir) {
+    const pawn = state.board[f] && state.board[f][r];
+    if (!pawn || pawn.side !== state.turn || pawn.type !== "pawn") {
+      if (bot) botUsed = false;
+      return false;
+    }
+    const { df, dr, steps } = dashSteps(pawn, f, r, dir);
+    if (!steps.length) {
+      if (bot) botUsed = false;
+      return false;
+    }
+    const side = state.turn;
+    busy = true;
+    aim = null;
+    ghost = null;
+    selected = null;
+    marks = [];
+    remember();
+    const victims = [];
+    steps.forEach((sq, i) => {
+      const occ = state.board[sq.f][sq.r];
+      const decoy = decoyAt(state, sq.f, sq.r);
+      if (occ) {
+        if (occ.side !== side) noteTake(side, occ.type, "Dash", occ.side);
+        victims.push({ f: sq.f, r: sq.r, piece: { ...occ }, step: i + 1 });
+        state.board[sq.f][sq.r] = null;
+      } else if (decoy) {
+        victims.push({
+          f: sq.f,
+          r: sq.r,
+          piece: { side: decoy.side, type: decoy.type, uid: decoy.uid },
+          step: i + 1,
+        });
+        state.decoys = state.decoys.filter((item) => item.uid !== decoy.uid);
+      }
+    });
+    state.board[f][r] = null;
+    pawn.moved = true;
+    const end = steps[steps.length - 1];
+    let placed = pawn;
+    if (isPromo(pawn, end.f, end.r)) {
+      placed = makePiece(side, "queen");
+      placed.moved = true;
+      placed.homeF = pawn.homeF;
+      placed.homeR = pawn.homeR;
+    }
+    state.board[end.f][end.r] = placed;
+    state.ep = null;
+    const squares = [{ f, r }, ...steps];
+    const wind = 320;
+    const flight = Math.max(420, steps.length * 150);
+    const parts = [{
+      kind: "dash",
+      piece: { ...pawn, type: "pawn" },
+      squares,
+      df,
+      dr,
+      hits: victims,
+      wind,
+      flight,
+    }];
+    victims.forEach((hit) => {
+      parts.push({
+        kind: "fade",
+        f: hit.f,
+        r: hit.r,
+        piece: hit.piece,
+        fx: "firework",
+        hit: wind + (hit.step / steps.length) * flight,
+        life: 520,
+      });
+    });
+    sfx("riser");
+    if (!reduceMotion) {
+      const done = new Promise((resolve) => {
+        anim = {
+          t: 0,
+          start: 0,
+          dur: wind + flight + 620,
+          hide: new Set([pawn.uid, placed.uid]),
+          parts,
+          onDone: () => {
+            if (victims.length) sfx("sparkle");
+            resolve();
+          },
+        };
+      });
+      wait(wind).then(() => {
+        if (state) sfx("whoosh");
+      });
+      await done;
+    } else if (victims.length) {
+      victims.forEach((hit) => bursts.push({ f: hit.f, r: hit.r, t: performance.now(), kind: "firework", life: 520 }));
+      sfx("sparkle");
     }
     closePower(side);
     return true;
@@ -5923,6 +6630,7 @@
     if (aim.id === "decoy") placeDecoy(f, r, false);
     if (aim.id === "gamble") runGamble(f, r, false);
     if (aim.id === "spark") launchSpark(f, r, false);
+    if (aim.id === "dash") aimDash(f, r);
     if (aim.id === "puppet") aimPuppet(f, r);
     if (aim.id === "feather") grantFeather(f, r, false);
     if (aim.id === "curse") grantCurse(f, r, false);
@@ -6010,6 +6718,30 @@
         cf += df;
         cr += dr;
       }
+    });
+    return best;
+  }
+
+  function dashLane(side) {
+    let best = null;
+    eachPiece(state, (piece, f, r) => {
+      if (piece.side !== side || piece.type !== "pawn") return;
+      dashOptions(piece, f, r).forEach((lane) => {
+        let value = 0;
+        let took = false;
+        lane.steps.forEach((sq) => {
+          const occ = state.board[sq.f][sq.r];
+          if (!occ) return;
+          const worth = VALUE[occ.type] || 1;
+          if (occ.side === side) value -= worth;
+          else {
+            value += worth;
+            took = true;
+          }
+        });
+        if (!took || value <= 0) return;
+        if (!best || value > best.value) best = { f, r, value, df: lane.df, dr: lane.dr };
+      });
     });
     return best;
   }
@@ -6149,6 +6881,12 @@
     });
     const ranked = foes.filter((item) => item.piece.type !== "king").sort((a, b) => (VALUE[b.piece.type] || 0) - (VALUE[a.piece.type] || 0));
     const pawn = foes.find((item) => item.piece.type === "pawn");
+    const streak = hand.includes("dash") ? dashLane(state.turn) : null;
+    if (streak && streak.value >= 9) {
+      botUsed = true;
+      runDash(streak.f, streak.r, true, [streak.df, streak.dr]);
+      return true;
+    }
     if (hand.includes("snipe") && ranked[0]) {
       botUsed = true;
       fireSnipe(ranked[0].f, ranked[0].r, true);
@@ -6166,6 +6904,11 @@
         placeFlood(spot.f, spot.r, true, spot.rot);
         return true;
       }
+    }
+    if (streak) {
+      botUsed = true;
+      runDash(streak.f, streak.r, true, [streak.df, streak.dr]);
+      return true;
     }
     const lane = hand.includes("spark") ? sparkLane(state.turn) : null;
     if (lane) {
@@ -6384,7 +7127,7 @@
     ui.innerHTML = `
       <section class="chess-panel">
         <button type="button" class="chess-back" data-act="menu">Back</button>
-        <p class="chess-kicker">${cpu ? "Versus computer" : "Hotseat"}</p>
+        <p class="chess-kicker">${cpu ? "Versus computer" : "Local"}</p>
         <h2>${cpu ? "How many bots?" : "How many players?"}</h2>
         <p>${cpu ? "You play White. Each bot has its own color." : "Each player has a color. White moves first."}</p>
         <button type="button" class="chess-go" data-act="seats" data-seats="2">${swatch(cpu ? ["w", "b"] : ["w", "b"])}<span>${cpu ? "1 bot" : "2 players"}</span></button>
