@@ -5430,7 +5430,9 @@ body.is-stamped {
 .chess-promo,
 .chess-back,
 .chess-go,
-.chess-pick {
+.chess-pick,
+.chess-pact,
+.pact-btn {
   pointer-events: auto;
 }
 
@@ -5572,6 +5574,52 @@ body.is-stamped {
 
 .chess-hud .chess-back {
   margin: 0;
+}
+
+.chess-pact {
+  position: absolute;
+  z-index: 8;
+  top: 3.15rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pact-btn {
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  min-width: 7.4rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(46, 231, 255, 0.55);
+  background: rgba(8, 16, 18, 0.9);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 0.82rem;
+  transition: transform 0.28s ease, border-color 0.28s ease, color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.pact-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--magenta);
+}
+
+.pact-btn.is-on {
+  border-color: #f2d56b;
+  color: #f2d56b;
+  box-shadow: 0 0 16px rgba(242, 213, 107, 0.35);
+}
+
+.pact-resign {
+  border-color: rgba(255, 70, 70, 0.72);
+}
+
+.pact-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .chess-live,
@@ -5833,6 +5881,104 @@ body.is-stamped {
   width: min(120px, 16vw);
   left: 8%;
   right: auto;
+}
+
+.chess-faceoff.is-pick {
+  inset: 0;
+  height: auto;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  grid-template-columns: none;
+  overflow: auto;
+  pointer-events: auto;
+  background: rgba(4, 10, 14, 0.72);
+}
+
+.pick-card {
+  width: min(520px, calc(100% - 1.6rem));
+  margin: 1rem;
+  padding: 1.2rem 1.15rem 1.25rem;
+  background: linear-gradient(180deg, rgba(18, 24, 28, 0.94), rgba(8, 10, 14, 0.96));
+  border: 1px solid rgba(242, 213, 107, 0.42);
+  border-radius: 22px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+
+.pick-card h2 {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  letter-spacing: 0.04em;
+}
+
+.pick-card p {
+  margin: 0 0 0.85rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.pick-seats {
+  display: grid;
+  grid-template-columns: repeat(var(--seats, 3), minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.95rem;
+}
+
+.chess-faceoff.is-pick .face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  clip-path: none;
+  min-height: 8.4rem;
+  padding: 0.7rem 0.3rem 0.75rem;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  animation: none;
+}
+
+.chess-faceoff.is-pick .face-bust {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 48px;
+  height: 58px;
+  margin: 0 0 0.4rem;
+  overflow: hidden;
+}
+
+.chess-faceoff.is-pick .face-bust img {
+  width: 100%;
+  height: 130%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.chess-faceoff.is-pick .face-copy p {
+  font-size: 0.92rem;
+}
+
+.chess-faceoff.is-pick .face.is-bot {
+  box-shadow: inset 0 0 0 2px #f2d56b;
+}
+
+.chess-faceoff.is-pick .face:hover {
+  filter: brightness(1.14);
+}
+
+.pick-card .chess-go {
+  width: 100%;
+  margin-top: 0;
+}
+
+.chess-faceoff.is-pick.is-out {
+  animation: face-out-up 0.28s ease forwards;
 }
 
 .face-r {
@@ -6511,15 +6657,16 @@ body.is-stamped {
 .flood-cast {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 42%, rgba(90, 200, 255, 0.42), rgba(4, 16, 32, 0) 68%);
-  animation: flood-cast 0.46s ease-out both;
+  background: linear-gradient(180deg, rgba(150, 210, 240, 0) 0%, rgba(36, 110, 168, 0.38) 58%, rgba(6, 24, 42, 0.28) 100%);
+  transform-origin: 50% 100%;
+  animation: flood-cast 0.64s ease-out both;
   pointer-events: none;
 }
 
 @keyframes flood-cast {
-  0% { opacity: 0; }
-  28% { opacity: 1; }
-  100% { opacity: 0; }
+  0% { opacity: 0; transform: translateY(22%); }
+  36% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8%); }
 }
 
 .dynamite {
@@ -6569,7 +6716,7 @@ body.is-stamped {
   height: 0;
   background: #000;
   z-index: 5;
-  transition: height 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: height 0.72s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
 .letterbox.top { top: 0; }
@@ -6598,7 +6745,7 @@ body.is-stamped {
   height: 0;
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.15);
-  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1), height 0.7s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.95s cubic-bezier(0.16, 0.8, 0.24, 1), height 0.95s cubic-bezier(0.16, 0.8, 0.24, 1), opacity 0.4s ease, transform 0.95s cubic-bezier(0.16, 0.8, 0.24, 1);
   z-index: 4;
   pointer-events: none;
 }
@@ -6609,13 +6756,14 @@ body.is-stamped {
   height: min(460px, 62vw);
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
+  animation: scope-breathe 2.6s ease-in-out 0.95s infinite;
 }
 
 .sniper-scene.is-fire .scope-view {
   width: min(460px, 62vw);
   height: min(460px, 62vw);
-  opacity: 0;
-  transform: translate(-50%, -50%) scale(1.35);
+  opacity: 1;
+  animation: scope-kick 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 
 .scope-glass {
@@ -6661,18 +6809,19 @@ body.is-stamped {
 .sniper {
   position: absolute;
   left: 12px;
+  z-index: 6;
   opacity: 0;
-  filter: drop-shadow(0 18px 16px rgba(0, 0, 0, 0.55));
-  transform: translateX(-48px);
-  transform-origin: 18% 62%;
-  transition: opacity 0.4s ease, transform 0.48s cubic-bezier(0.16, 1, 0.3, 1);
+  filter: drop-shadow(0 22px 18px rgba(0, 0, 0, 0.62));
+  transform: translate(-36px, 22px);
+  transform-origin: 18% 68%;
+  transition: opacity 0.55s ease, transform 0.86s cubic-bezier(0.16, 0.84, 0.22, 1);
 }
 
 .sniper.from-right {
   left: auto;
   right: 12px;
-  transform: scaleX(-1) translateX(-48px);
-  transform-origin: 82% 62%;
+  transform: scaleX(-1) translate(-18px, 22px);
+  transform-origin: 50% 68%;
 }
 
 .sniper svg {
@@ -6699,12 +6848,12 @@ body.is-stamped {
 
 .sniper-scene.is-cock .sniper.from-left {
   opacity: 1;
-  transform: translate(-96px, 20px) rotate(-28deg);
+  transform: translate(-20px, 12px) rotate(-2.5deg);
 }
 
 .sniper-scene.is-cock .sniper.from-right {
   opacity: 1;
-  transform: scaleX(-1) translate(-96px, 20px) rotate(-28deg);
+  transform: scaleX(-1) translate(-12px, 12px) rotate(-2.5deg);
 }
 
 .sniper-scene.is-aim .sniper.from-left,
@@ -6720,17 +6869,17 @@ body.is-stamped {
 }
 
 .sniper-scene.is-charge .sniper {
-  animation: sniper-hold 0.07s linear infinite;
+  animation: sniper-hold 1.25s ease-in-out infinite;
 }
 
 .sniper-scene.is-fire .sniper.from-left {
   opacity: 1;
-  animation: sniper-recoil 0.48s cubic-bezier(0.16, 0.8, 0.24, 1) both;
+  animation: sniper-recoil 0.82s linear both;
 }
 
 .sniper-scene.is-fire .sniper.from-right {
   opacity: 1;
-  animation: sniper-recoil-flip 0.48s cubic-bezier(0.16, 0.8, 0.24, 1) both;
+  animation: sniper-recoil-flip 0.82s linear both;
 }
 
 .sniper-scene.is-aim .iv-lens,
@@ -6745,46 +6894,6 @@ body.is-stamped {
 .sniper-scene.is-fire .iv-glare {
   opacity: 0.95;
   fill: #fff;
-}
-
-.sniper-charge {
-  position: absolute;
-  right: -4px;
-  top: 46%;
-  width: 180px;
-  height: 40px;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.sniper-charge i {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  height: 6px;
-  width: 0;
-  border-radius: 0 40px 40px 0;
-  background: linear-gradient(90deg, transparent, #ff7a18 30%, #fff7d0 100%);
-  opacity: 0;
-  filter: blur(0.4px);
-}
-
-.sniper-scene.is-charge .sniper-charge i:nth-child(1) {
-  animation: charge-lance 0.95s ease-in forwards;
-}
-
-.sniper-scene.is-charge .sniper-charge i:nth-child(2) {
-  height: 16px;
-  margin-top: -5px;
-  filter: blur(1px);
-  animation: charge-lance 0.95s 0.06s ease-in forwards;
-}
-
-.sniper-scene.is-charge .sniper-charge i:nth-child(3) {
-  height: 28px;
-  margin-top: -11px;
-  filter: blur(3px);
-  animation: charge-lance 0.95s 0.1s ease-in forwards;
 }
 
 .sniper-laser {
@@ -6803,11 +6912,9 @@ body.is-stamped {
 }
 
 .sniper-scene.is-fire .sniper-laser {
-  opacity: 1;
-  height: 5px;
-  margin-top: -2px;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.15), #fff 30%, #ffb020 70%, #ff4010);
   box-shadow: 0 0 18px 4px rgba(255, 220, 160, 0.95);
+  animation: laser-flare 0.32s ease-out forwards;
 }
 
 .sniper-shell {
@@ -6822,7 +6929,7 @@ body.is-stamped {
 }
 
 .sniper-scene.is-fire .sniper-shell {
-  animation: shell-out 0.45s ease-out forwards;
+  animation: shell-out 0.78s linear forwards;
 }
 
 .sniper-flash {
@@ -6837,7 +6944,23 @@ body.is-stamped {
 }
 
 .sniper-scene.is-fire .sniper-flash {
-  animation: hit-pop 0.38s ease-out forwards;
+  animation: hit-pop 0.26s ease-out forwards;
+}
+
+.sniper-smoke {
+  position: fixed;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 236, 236, 0.7), rgba(180, 180, 180, 0.15) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sniper-scene.is-fire .sniper-smoke {
+  animation: muzzle-smoke 0.74s ease-out forwards;
 }
 
 .mine-scan,
@@ -6849,8 +6972,10 @@ body.is-stamped {
 
 .mine-scan {
   overflow: hidden;
-  box-shadow: inset 0 0 0 2px rgba(198, 255, 170, 0.95), 0 0 28px rgba(110, 220, 80, 0.45);
-  background: repeating-linear-gradient(180deg, rgba(130, 210, 100, 0.18) 0 10px, transparent 10px 20px);
+  box-shadow: inset 0 0 0 2px rgba(170, 196, 150, 0.8), 0 12px 18px rgba(0, 0, 0, 0.28);
+  background:
+    linear-gradient(180deg, rgba(40, 28, 16, 0.18), rgba(40, 28, 16, 0.05)),
+    repeating-linear-gradient(180deg, rgba(90, 70, 40, 0.16) 0 8px, transparent 8px 18px);
 }
 
 .mine-scan::after {
@@ -6858,75 +6983,114 @@ body.is-stamped {
   position: absolute;
   left: 0;
   right: 0;
-  height: 28%;
-  background: linear-gradient(180deg, transparent, rgba(230, 255, 210, 0.85), transparent);
-  animation: mine-sweep 0.5s ease-in-out;
+  height: 22%;
+  background: linear-gradient(180deg, transparent, rgba(232, 220, 190, 0.55), transparent);
+  animation: mine-sweep 0.85s ease-in-out;
 }
 
 .hole-break {
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.85) 70%);
-  animation: hole-open 0.55s ease-in forwards;
+  background: transparent;
   overflow: hidden;
 }
 
 .hole-break i {
   position: absolute;
-  left: 8%;
-  right: 8%;
+  left: 12%;
   top: 48%;
-  height: 3px;
-  background: rgba(90, 55, 30, 0.9);
-  transform: rotate(-8deg);
+  width: 76%;
+  height: 2px;
+  background: rgba(70, 44, 26, 0.95);
+  transform-origin: 50% 50%;
+  animation: crack-grow 0.32s ease-out forwards;
 }
 
-.hole-break i:nth-child(2) {
-  transform: rotate(72deg);
+@keyframes crack-grow {
+  from { width: 10%; opacity: 0.25; }
+  to { width: 76%; opacity: 1; }
+}
+
+.hole-break i:nth-child(2) { transform: rotate(58deg); }
+.hole-break i:nth-child(3) { transform: rotate(112deg); }
+
+.hole-break b {
+  position: absolute;
+  left: 16%;
+  top: 16%;
+  width: 68%;
+  height: 68%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #1a100c, #000 72%);
+  box-shadow: inset 0 10px 14px rgba(0, 0, 0, 0.85), 0 0 0 5px rgba(74, 46, 26, 0.9);
+  transform: scale(0.12);
+  animation: hole-drop 0.62s cubic-bezier(0.18, 0.8, 0.22, 1) 0.12s forwards;
 }
 
 .frost-burst {
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+}
+
+.frost-burst b {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72), rgba(186, 224, 246, 0.18) 58%, transparent 74%);
+  animation: frost-mist 0.7s ease-out forwards;
 }
 
 .frost-burst i {
   position: absolute;
-  left: 8px;
-  top: 8px;
-  width: 3px;
-  height: 28px;
-  margin-top: -28px;
-  background: linear-gradient(#fff, rgba(170, 220, 255, 0.1));
+  left: 46px;
+  top: 46px;
+  width: 2px;
+  height: 22px;
+  margin-top: -22px;
+  background: linear-gradient(#fff, rgba(186, 220, 240, 0.05));
   transform-origin: 50% 100%;
-  animation: frost-spike 0.45s ease-out forwards;
+  animation: frost-spike 0.62s cubic-bezier(0.16, 0.8, 0.2, 1) forwards;
 }
 
-.frost-burst i:nth-child(2) { transform: rotate(60deg); }
-.frost-burst i:nth-child(3) { transform: rotate(120deg); }
-.frost-burst i:nth-child(4) { transform: rotate(180deg); }
-.frost-burst i:nth-child(5) { transform: rotate(240deg); }
-.frost-burst i:nth-child(6) { transform: rotate(300deg); }
+.frost-burst i:nth-child(2) { transform: rotate(45deg); }
+.frost-burst i:nth-child(3) { transform: rotate(90deg); }
+.frost-burst i:nth-child(4) { transform: rotate(135deg); }
+.frost-burst i:nth-child(5) { transform: rotate(180deg); }
+.frost-burst i:nth-child(6) { transform: rotate(225deg); }
+.frost-burst i:nth-child(7) { transform: rotate(270deg); }
+.frost-burst i:nth-child(8) { transform: rotate(315deg); }
 
 .boom-hit {
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 36px 14px rgba(255, 140, 40, 0.9);
-  animation: hit-pop 0.42s ease-out forwards;
+  background: radial-gradient(circle, #fff 0 10%, #ffd27a 26%, #ff6a1a 48%, rgba(90, 24, 0, 0) 72%);
+  animation: boom-fire 0.7s ease-out forwards;
+  pointer-events: none;
 }
 
 .boom-hit::before {
   content: "";
   position: absolute;
-  left: -34px;
-  top: -34px;
-  width: 86px;
-  height: 86px;
+  left: -28px;
+  top: -28px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 190, 70, 0.85);
-  animation: ring-out 0.48s ease-out forwards;
+  border: 2px solid rgba(255, 214, 150, 0.8);
+  animation: ring-out 0.55s ease-out forwards;
+}
+
+.boom-hit::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: -6px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(96, 96, 100, 0.55), rgba(40, 40, 44, 0) 70%);
+  animation: boom-smoke 0.85s ease-out forwards;
 }
 
 .tess {
@@ -7060,14 +7224,45 @@ body.is-stamped {
 
 @keyframes sniper-recoil {
   0% { transform: none; }
-  14% { transform: translate(-70px, 12px) rotate(-9deg); }
+  8% { transform: translate(-28px, 14px) rotate(-5deg); }
+  18% { transform: translate(-38px, 20px) rotate(-6.5deg); }
+  42% { transform: translate(-14px, 6px) rotate(-1.5deg); }
+  64% { transform: translate(-4px, 1px) rotate(0deg); }
+  82% { transform: translate(-10px, 3px) rotate(-1deg); }
   100% { transform: none; }
 }
 
 @keyframes sniper-recoil-flip {
   0% { transform: scaleX(-1); }
-  14% { transform: scaleX(-1) translate(-70px, 12px) rotate(-9deg); }
+  8% { transform: scaleX(-1) translate(-28px, 14px) rotate(-5deg); }
+  18% { transform: scaleX(-1) translate(-38px, 20px) rotate(-6.5deg); }
+  42% { transform: scaleX(-1) translate(-14px, 6px) rotate(-1.5deg); }
+  64% { transform: scaleX(-1) translate(-4px, 1px) rotate(0deg); }
+  82% { transform: scaleX(-1) translate(-10px, 3px) rotate(-1deg); }
   100% { transform: scaleX(-1); }
+}
+
+@keyframes scope-breathe {
+  0%, 100% { transform: translate(-50%, -50%) translate(0, 0); }
+  50% { transform: translate(-50%, -50%) translate(2px, 3px); }
+}
+
+@keyframes scope-kick {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  16% { opacity: 1; transform: translate(-50%, -42%) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+}
+
+@keyframes muzzle-smoke {
+  0% { opacity: 0; transform: scale(0.3); }
+  14% { opacity: 0.62; transform: scale(1.2); }
+  100% { opacity: 0; transform: translateY(-34px) scale(2.8); }
+}
+
+@keyframes laser-flare {
+  0% { opacity: 1; height: 2px; margin-top: -1px; }
+  16% { opacity: 1; height: 6px; margin-top: -3px; }
+  100% { opacity: 0; height: 1px; margin-top: -1px; }
 }
 
 @keyframes board-kick {
@@ -7082,24 +7277,21 @@ body.is-stamped {
   50% { transform: translate(2px, -3px) scale(0.7); opacity: 0.4; }
 }
 
-@keyframes charge-lance {
-  0% { width: 0; opacity: 0; }
-  30% { opacity: 1; }
-  100% { width: 170px; opacity: 1; }
-}
-
 @keyframes sniper-hold {
-  50% { translate: 1px -1px; }
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0.5px 1.4px; }
 }
 
 @keyframes shell-out {
   0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
-  100% { opacity: 0; transform: translate(-30px, -46px) rotate(-240deg); }
+  16% { opacity: 1; transform: translate(-16px, -26px) rotate(-70deg); }
+  100% { opacity: 0; transform: translate(-34px, 62px) rotate(-340deg); }
 }
 
 @keyframes hit-pop {
-  0% { opacity: 1; transform: scale(0.35); }
-  100% { opacity: 0; transform: scale(3.2); }
+  0% { opacity: 1; transform: scale(0.15); }
+  18% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(2.2); }
 }
 
 @keyframes ring-out {
@@ -7109,17 +7301,34 @@ body.is-stamped {
 
 @keyframes mine-sweep {
   from { top: -30%; }
-  to { top: 100%; }
+  to { top: 108%; }
 }
 
-@keyframes hole-open {
-  from { transform: scale(0.2); opacity: 0.4; }
-  to { transform: scale(1); opacity: 1; }
+@keyframes hole-drop {
+  to { transform: scale(1); }
 }
 
 @keyframes frost-spike {
   from { height: 0; opacity: 0; }
-  to { height: 34px; opacity: 1; }
+  to { height: 26px; opacity: 1; }
+}
+
+@keyframes frost-mist {
+  0% { opacity: 0; transform: scale(0.4); }
+  40% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes boom-fire {
+  0% { opacity: 1; transform: scale(0.2); }
+  18% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes boom-smoke {
+  0% { opacity: 0; transform: translateY(6px) scale(0.6); }
+  30% { opacity: 0.7; }
+  100% { opacity: 0; transform: translateY(-28px) scale(1.5); }
 }
 
 @keyframes flashbang {

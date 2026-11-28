@@ -115,6 +115,7 @@
   let uid = 1;
 
   let seats = 2;
+  let bots = { w: false, b: false, r: false, u: false };
   const other = (side) => (side === "w" ? "b" : "w");
   const forward = (side) => (side === "w" ? 1 : -1);
   const homeFile = (side) => (side === "w" ? 0 : 7);
@@ -144,35 +145,14 @@
     return [1, 0];
   }
   function pawnFace(piece) {
-    if (piece && seats > 2 && piece.faceF != null && piece.faceR != null) return [piece.faceF, piece.faceR];
     return stepOf(piece ? piece.side : "w");
   }
-  function pawnFork(piece, f, r) {
-    if (seats < 3 || !piece || piece.type !== "pawn" || piece.faceF != null || piece.homeF == null) return false;
-    const [df, dr] = stepOf(piece.side);
-    return f === piece.homeF + df * 2 && r === piece.homeR + dr * 2;
-  }
-  function forkDirs(piece) {
+  function pawnPlus(piece) {
     const [df, dr] = stepOf(piece.side);
     if (df !== 0) return [[df, 0], [0, 1], [0, -1]];
     return [[0, dr], [1, 0], [-1, 0]];
   }
-  function forkName(piece, df, dr) {
-    const [sf, sr] = stepOf(piece.side);
-    if (df === sf && dr === sr) return "straight";
-    if (df === 0 && dr > 0) return "up";
-    if (df === 0 && dr < 0) return "down";
-    if (df > 0) return "right";
-    return "left";
-  }
-  function lockPawn(piece, fromF, fromR, toF, toR) {
-    if (!piece || piece.type !== "pawn" || piece.faceF != null || !pawnFork(piece, fromF, fromR)) return;
-    const df = Math.sign(toF - fromF);
-    const dr = Math.sign(toR - fromR);
-    if ((df === 0) === (dr === 0)) return;
-    piece.faceF = df;
-    piece.faceR = dr;
-  }
+  function lockPawn() {}
   function isPromo(piece, f, r, move) {
     const n = boardN();
     const side = piece && piece.side ? piece.side : piece;
@@ -190,7 +170,7 @@
     return { w: 2, h: 3 };
   }
   function botTurn() {
-    return !!(mode === "cpu" && state && state.turn && state.turn !== "w");
+    return !!(state && state.turn && bots[state.turn]);
   }
   const rookish = (type) => type === "rook" || type === "ram" || type === "pillar";
   const isKnightDelta = (df, dr) => {
@@ -312,7 +292,7 @@
     boom: { name: "Dynamite", weight: 5, blurb: "Throw dynamite at an enemy pawn. The pawn is removed." },
     hole: { name: "Hole", weight: 5, blurb: "Remove a 2 by 2 patch for 5 moves. Pawns fall in. Other pieces cannot enter or pass through it." },
     frost: { name: "Freeze", weight: 5, blurb: "Freeze an enemy piece, not the king, for 4 moves. It cannot move, but it still attacks." },
-    rewind: { name: "Rewind", weight: 5, blurb: "Undo your last move and your opponent's last move. This still spends your turn." },
+    rewind: { name: "Rewind", weight: 5, blurb: "Undo the last full round. Two players go back two moves, three go back three, and four go back four. This still spends your turn." },
     snipe: { name: "Sniper", weight: 1, blurb: "Choose any piece except a king. A rifle cocks, aims, and removes it." },
     decoy: { name: "Decoy", weight: 5, blurb: "Plant a fake piece on an empty square for 15 moves. A piece that captures it is destroyed too. A king captures it and stays." },
     gamble: { name: "Gamble", weight: 5, blurb: "A pawn spins through pieces, slower and slower, then becomes one at random. Sometimes the pawn is deleted." },
@@ -322,7 +302,7 @@
     storm: { name: "Storm", weight: 5, blurb: "Every pawn of yours steps one square forward when the square ahead is empty." },
     curse: { name: "Curse", weight: 5, blurb: "An enemy piece, not a king or a pawn, moves as a king or a pawn for 4 moves. The game does not tell you which." },
     banish: { name: "Banish", weight: 5, blurb: "Send an enemy piece, not the king, back to the square where it started. If that square is taken, it goes to the nearest empty square." },
-    combo: { name: "Combo", weight: 5, blurb: "Mark one of your pawns or knights. This does not spend your turn. After a pawn captures, it steps forward and can capture again, up to 3 pieces. After a knight captures, it steps one square forward, then captures in an L, and can keep doing that, up to 3 pieces." },
+    combo: { name: "Combo", weight: 5, blurb: "Mark one of your pawns or knights for 4 of your moves. This does not spend your turn. After a pawn captures, it steps forward and can capture again, up to 3 pieces. After a knight captures, it steps one square forward, then captures in an L, and can keep doing that, up to 3 pieces." },
     misfile: { name: "Misfile", weight: 5, blurb: "Swap two of your pieces. Kings stay where they are." },
     flood: { name: "Flood", weight: 1, blurb: "Hide a 2 by 3 patch. It cannot cover a king. After 1 to 6 moves a flood warning flashes over it. Both players get one more move, then the flood destroys everything there." },
     smoke: { name: "Smoke", weight: 5, blurb: "Cover a 2 by 2 patch in smoke for 5 moves. You can see the pieces inside it. The other player cannot." },
@@ -591,8 +571,8 @@
       }
       case "pawn":
       case "wisp": {
-        if (type === "pawn" && pawnFork(piece, f, r)) {
-          return forkDirs(piece).some(([cf, cr]) => tf === f + cf && tr === r + cr);
+        if (type === "pawn" && seats > 2 && piece.moved) {
+          return pawnPlus(piece).some(([cf, cr]) => tf === f + cf && tr === r + cr);
         }
         const [sf, sr] = pawnFace(piece);
         if (sf !== 0) {
@@ -715,23 +695,14 @@
       }
       return moves;
     }
-    if (pawnFork(piece, f, r)) {
-      forkDirs(piece).forEach(([cf, cr]) => {
+    if (seats > 2 && type === "pawn" && piece.moved) {
+      pawnPlus(piece).forEach(([cf, cr]) => {
         const tf = f + cf;
         const tr = r + cr;
         if (!onBoard(tf, tr) || holeAt(state, tf, tr)) return;
         const occ = state.board[tf][tr] || decoyAt(state, tf, tr);
         if (occ && occ.side === piece.side) return;
-        moves.push({
-          fromF: f,
-          fromR: r,
-          toF: tf,
-          toR: tr,
-          kind: "move",
-          faceF: cf,
-          faceR: cr,
-          fork: forkName(piece, cf, cr),
-        });
+        moves.push({ fromF: f, fromR: r, toF: tf, toR: tr, kind: "move" });
       });
       return moves;
     }
@@ -862,7 +833,7 @@
     else if (type === "queen") moves = slideMoves(state, f, r, piece, ALL, boardN() - 1, () => true, leap);
     else if (type === "banner") moves = slideMoves(state, f, r, piece, ALL, 5, () => true, leap);
     else return [];
-    if (leap && (type === "king" || type === "pawn" || type === "wisp") && !(type === "pawn" && pawnFork(piece, f, r))) moves = moves.concat(shortHops(state, f, r, piece, type));
+    if (leap && (type === "king" || type === "pawn" || type === "wisp")) moves = moves.concat(shortHops(state, f, r, piece, type));
     return moves;
   }
 
@@ -1001,6 +972,17 @@
     }
     state.turn = other(side);
     beginSide(state);
+  }
+
+  function spendCombo(side) {
+    eachPiece(state, (piece) => {
+      if (!piece.combo || piece.side !== side) return;
+      piece.comboLeft = (piece.comboLeft || 4) - 1;
+      if (piece.comboLeft <= 0) {
+        piece.combo = false;
+        piece.comboLeft = 0;
+      }
+    });
   }
 
   function kingSafe(state, move) {
@@ -1167,6 +1149,10 @@
   let wheelGen = 0;
   let audioCtx = null;
   let rulesOpen = false;
+  let drawVotes = { w: false, b: false, r: false, u: false };
+  let drawTimers = [];
+  let finale = null;
+  let endHow = null;
 
   const tone = (freq, dur) => {
     try {
@@ -1326,11 +1312,34 @@
   const SIDE_TITLE = { w: "Player 1", b: "Player 2", r: "Player 3", u: "Player 4" };
   const SIDE_INK = { w: "#2ee7ff", b: "#ff2ea6", r: "#ff3b3b", u: "#3d7dff" };
   const sideLabel = (side) => {
+    if (seats > 2) return bots[side] ? `${SIDE_NAME[side] || side} bot` : (SIDE_NAME[side] || side);
     if (mode === "cpu" && side === "w") return "You";
-    if (mode === "cpu" && seats === 2 && side === "b") return "Computer";
-    if (mode === "cpu") return `${SIDE_NAME[side] || side} bot`;
+    if (mode === "cpu" && side === "b") return "Computer";
     return SIDE_NAME[side] || side;
   };
+  function resetBots() {
+    bots = { w: false, b: false, r: false, u: false };
+    if (mode === "cpu") seatList().forEach((side) => { if (side !== "w") bots[side] = true; });
+  }
+  function seatRole(side) {
+    return bots[side] ? "Bot" : "Player";
+  }
+  function paintSeat(side) {
+    const face = rootEl.querySelector(`.face[data-side="${side}"]`);
+    if (!face) return;
+    face.classList.toggle("is-bot", !!bots[side]);
+    const role = face.querySelector("em");
+    if (role) role.textContent = seatRole(side);
+  }
+  function toggleSeat(side) {
+    if (seats < 3 || !state || phase !== "play" || !Object.prototype.hasOwnProperty.call(bots, side)) return;
+    bots[side] = !bots[side];
+    paintSeat(side);
+    sfx("blip");
+    window.clearTimeout(think);
+    if (!busy && !anim && botTurn()) think = window.setTimeout(cpuPlay, 280);
+    syncHud();
+  }
   const playerTitle = (side) => SIDE_TITLE[side] || side;
 
   function pieceFace(side, type) {
@@ -1378,11 +1387,12 @@
     const rows = taken.filter((item) => item.by === side);
     const win = state.result && state.result.kind === "mate" && state.result.winner === side;
     const draw = state.result && state.result.kind !== "mate";
+    const resigned = win && state.result.how === "resign";
     const list = rows.length
       ? `<ul class="spoil-list">${rows.map((item) => `<li><img alt="" src="${pieceFace(item.owner || other(side), item.type)}"><span>${NAME[item.type] || item.type}</span><em>${item.how}</em></li>`).join("")}</ul>`
       : `<p class="spoil-empty">No pieces taken</p>`;
     return `<section class="spoil spoil-${side}${win ? " is-win" : ""}">
-      <p class="chess-kicker">${win ? "Checkmate" : draw ? "Draw" : "Defeated"}</p>
+      <p class="chess-kicker">${resigned ? "Resign" : win ? "Checkmate" : draw ? "Draw" : "Defeated"}</p>
       <h2>${win ? `${playerTitle(side)} wins` : playerTitle(side)}</h2>
       <p class="spoil-role">${sideLabel(side)} · ${rows.length} taken</p>
       ${list}
@@ -1404,7 +1414,7 @@
   const layout = () => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    const top = Math.max(108, faceShift * h * 0.5);
+    const top = Math.max(136, faceShift * h * 0.5);
     const bottom = state && state.hands && state.hands.w && phase === "play" ? 214 : 24;
     const n = boardN();
     const size = Math.max(160, Math.min(w - 28, h - top - bottom));
@@ -1512,21 +1522,52 @@
         ctx.arc(spot.x, spot.y, lay.cell * 0.4, 0, Math.PI * 2);
         ctx.stroke();
       }
-      drawPiece(spot.x, spot.y, piece, lay, 1);
-      if (hasFeather(piece, state)) drawFeatherMark(spot, lay);
-      if (piece.combo && (piece.type === "pawn" || piece.type === "knight")) drawComboMark(spot, lay);
+      if (finale && finale.kind === "draw" && piece.type === "king") {
+        const age = Math.min(1, (performance.now() - finale.t0) / finale.life);
+        const nod = Math.sin(Math.min(1, age / 0.42) * Math.PI);
+        ctx.save();
+        ctx.translate(spot.x, spot.y + lay.cell * 0.28);
+        ctx.scale(1 + nod * 0.06, 1 - nod * 0.2);
+        ctx.translate(-spot.x, -(spot.y + lay.cell * 0.28));
+        drawPiece(spot.x, spot.y + nod * lay.cell * 0.06, piece, lay, 1);
+        ctx.restore();
+      } else {
+        drawPiece(spot.x, spot.y, piece, lay, 1);
+      }
+      if (hasFeather(piece, state)) drawFeatherMark(spot, lay, piece);
+      if (piece.combo && (piece.type === "pawn" || piece.type === "knight")) drawComboMark(spot, lay, piece.comboLeft);
       if (piece.curse && piece.curse.until > state.ply) {
-        ctx.strokeStyle = "rgba(176, 96, 255, 0.95)";
-        ctx.lineWidth = 3;
+        const age = piece.curse.at ? Math.min(1, (performance.now() - piece.curse.at) / 480) : 1;
+        ctx.save();
+        ctx.globalAlpha = 0.35 + age * 0.5;
+        ctx.fillStyle = `rgba(48, 16, 28, ${0.22 * age})`;
+        ctx.strokeStyle = "rgba(36, 14, 20, 0.8)";
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(spot.x, spot.y, lay.cell * 0.4, 0, Math.PI * 2);
+        ctx.ellipse(spot.x, spot.y + lay.cell * 0.22, lay.cell * 0.26, lay.cell * 0.07, -0.15, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
+        ctx.restore();
       }
     });
     (state.decoys || []).forEach((decoy) => {
       if (state.ply >= decoy.until || smokeHides(decoy.f, decoy.r)) return;
       const spot = center(decoy.f, decoy.r, lay);
-      drawPiece(spot.x, spot.y, decoy, lay, 1);
+      let dy = 0;
+      let sc = 1;
+      if (decoy.placed) {
+        const u = Math.min(1, (performance.now() - decoy.placed) / 320);
+        const e = 1 - Math.pow(1 - u, 3);
+        dy = (1 - e) * -lay.cell * 0.62;
+        sc = 0.84 + e * 0.16;
+        ctx.save();
+        ctx.fillStyle = `rgba(30, 18, 8, ${0.22 * e})`;
+        ctx.beginPath();
+        ctx.ellipse(spot.x, spot.y + lay.cell * 0.32, lay.cell * 0.16 * e, lay.cell * 0.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      drawPiece(spot.x, spot.y + dy, decoy, lay, 1, ctx, 0, sc);
     });
     drawSmoke(lay);
     drawFloodBanner(lay);
@@ -1535,20 +1576,23 @@
     if (gambleReel) {
       const spot = center(gambleReel.f, gambleReel.r, lay);
       if (gambleReel.type === "gone") {
-        ctx.strokeStyle = "#ff3355";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(48, 28, 16, 0.9)";
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(spot.x - lay.cell * 0.22, spot.y - lay.cell * 0.22);
-        ctx.lineTo(spot.x + lay.cell * 0.22, spot.y + lay.cell * 0.22);
-        ctx.moveTo(spot.x + lay.cell * 0.22, spot.y - lay.cell * 0.22);
-        ctx.lineTo(spot.x - lay.cell * 0.22, spot.y + lay.cell * 0.22);
+        ctx.moveTo(spot.x - lay.cell * 0.16, spot.y - lay.cell * 0.16);
+        ctx.lineTo(spot.x + lay.cell * 0.16, spot.y + lay.cell * 0.16);
+        ctx.moveTo(spot.x + lay.cell * 0.16, spot.y - lay.cell * 0.16);
+        ctx.lineTo(spot.x - lay.cell * 0.16, spot.y + lay.cell * 0.16);
         ctx.stroke();
       } else {
-        drawPiece(spot.x, spot.y, { side: gambleReel.side, type: gambleReel.type }, lay, 1, ctx, Math.sin(performance.now() / 90) * 0.12, 1.06);
+        const rush = gambleReel.land ? 0.04 : 0.35 * (1 - (gambleReel.spin || 0));
+        const wobble = Math.sin(performance.now() / (gambleReel.land ? 180 : 42)) * rush;
+        drawPiece(spot.x, spot.y, { side: gambleReel.side, type: gambleReel.type }, lay, 1, ctx, wobble, gambleReel.land ? 1 : 1.04);
       }
     }
     if (anim) {
       const elapsed = anim.t * anim.dur;
+      if (anim.wind) drawGust(lay, anim.wind, elapsed);
       anim.parts.forEach((part) => {
         if (part.kind === "fade") {
           drawTake(part, lay, elapsed);
@@ -1559,6 +1603,7 @@
           return;
         }
         if (part.kind === "appear") {
+          if (part.tEnd && elapsed >= part.tEnd) return;
           const span = Math.max(1, part.t1 - part.t0);
           const alpha = elapsed <= part.t0 ? 0 : Math.min(1, (elapsed - part.t0) / span);
           if (alpha > 0) {
@@ -1594,9 +1639,11 @@
           part.drop.bits = ghost.bits;
           return;
         }
+        if (part.t0 && elapsed < part.t0) return;
         drawTraveler(ctx, part, lay, elapsed);
       });
     }
+    drawFinale(lay);
     return lay;
   }
 
@@ -1738,6 +1785,9 @@
     if (spot.moving && style === "hop") {
       lift = Math.sin(spot.u * Math.PI) * 0.58 * lay.cell;
       scale = 1 + Math.sin(spot.u * Math.PI) * 0.06;
+    } else if (spot.moving && style === "cast") {
+      lift = Math.sin(spot.u * Math.PI) * 1.05 * lay.cell;
+      scale = 1 + Math.sin(spot.u * Math.PI) * 0.05;
     } else if (spot.moving && style === "jump") {
       lift = Math.sin(spot.u * Math.PI) * 1.4 * lay.cell;
       spin = spot.u * Math.PI * 2;
@@ -1797,7 +1847,7 @@
       const a = (Math.PI * 2 * i) / 28 + u * 0.35;
       const reach = 0.55 + (i % 5) * 0.22;
       const dist = cell * (0.08 + u * reach);
-      const drop = u * u * cell * 0.18;
+      const drop = u * u * cell * 0.72;
       const sx = x + Math.cos(a) * dist;
       const sy = y + Math.sin(a) * dist + drop;
       pen.strokeStyle = colors[i % colors.length];
@@ -1812,17 +1862,35 @@
       pen.arc(sx, sy, Math.max(1.4, cell * 0.045 * (1 - u * 0.35)), 0, Math.PI * 2);
       pen.fill();
     }
+    pen.globalCompositeOperation = "source-over";
+    pen.globalAlpha = Math.max(0, 0.35 * (1 - u));
+    pen.fillStyle = "rgba(70, 70, 74, 0.55)";
+    pen.beginPath();
+    pen.arc(x, y - cell * u * 0.2, cell * (0.2 + u * 0.7), 0, Math.PI * 2);
+    pen.fill();
     pen.restore();
   }
 
   function drawRocket(part, lay, elapsed) {
     const spot = sampleKeys(part.keys, elapsed);
     const here = center(spot.f, spot.r, lay);
-    const travel = Math.sign((part.keys[part.keys.length - 1].f - part.keys[0].f) || 1);
-    const wobble = Math.sin(elapsed * 0.05) * lay.cell * 0.2;
-    const bounce = Math.abs(Math.sin(elapsed * 0.032)) * lay.cell * 0.18;
-    const x = here.x;
-    const y = here.y + wobble - bounce;
+    const end = part.keys[part.keys.length - 1];
+    const start = part.keys[0];
+    const df = end.f - start.f;
+    const dr = end.r - start.r;
+    const vertical = Math.abs(dr) > Math.abs(df);
+    let x = here.x;
+    let y = here.y;
+    let backX = Math.sign(df || 1);
+    let backY = 0;
+    if (vertical) {
+      const dir = Math.sign(dr || 1);
+      x += Math.sin(elapsed * 0.05) * lay.cell * 0.1;
+      backX = 0;
+      backY = -dir;
+    } else {
+      y += Math.sin(elapsed * 0.05) * lay.cell * 0.2 - Math.abs(Math.sin(elapsed * 0.032)) * lay.cell * 0.18;
+    }
     if (part.boom && elapsed >= part.hitT) {
       if (!part.quiet) {
         const boom = center(part.hitF, part.hitR, lay);
@@ -1833,15 +1901,39 @@
     const flight = Math.max(1, part.hitT || 1);
     const fade = !part.boom && elapsed > flight * 0.72 ? Math.max(0, 1 - (elapsed - flight * 0.72) / (flight * 0.28)) : 1;
     ctx.save();
-    for (let i = 1; i <= 8; i += 1) {
-      ctx.globalAlpha = 0.8 * fade;
-      ctx.fillStyle = ["#ffe566", "#ff4d6a", "#7af0ff", "#fff"][i % 4];
+    const trail = lay.cell * 0.62;
+    const gx = ctx.createLinearGradient(x - backX * trail, y - backY * trail, x, y);
+    gx.addColorStop(0, "rgba(60, 60, 60, 0)");
+    gx.addColorStop(0.4, "rgba(255, 110, 24, 0.28)");
+    gx.addColorStop(1, "rgba(255, 236, 190, 0.95)");
+    ctx.strokeStyle = gx;
+    ctx.globalAlpha = fade;
+    ctx.lineWidth = Math.max(3, lay.cell * 0.07);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - backX * trail, y - backY * trail);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    for (let i = 1; i <= 6; i += 1) {
+      const back = i * lay.cell * 0.09;
+      const wob = Math.sin(elapsed * 0.028 + i) * lay.cell * 0.035;
+      ctx.globalAlpha = fade * Math.max(0, 0.5 - i * 0.06);
+      ctx.fillStyle = i < 3 ? "rgba(255, 214, 130, 0.9)" : "rgba(80, 80, 84, 0.75)";
       ctx.beginPath();
-      ctx.arc(x - travel * i * lay.cell * 0.12, y + Math.sin(elapsed * 0.06 + i) * 8, 2.2 + (i % 3), 0, Math.PI * 2);
+      ctx.arc(
+        x - backX * back + (vertical ? wob : 0),
+        y - backY * back + (vertical ? 0 : wob),
+        lay.cell * (0.045 + i * 0.012),
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
     ctx.restore();
-    drawPiece(x, y, part.piece, lay, Math.max(0, fade), ctx, Math.sin(elapsed / 78) * 0.9, 1 + Math.sin(elapsed * 0.045) * 0.1);
+    const spin = vertical
+      ? Math.atan2(-dr, df || 0.0001) + Math.PI / 2 + Math.sin(elapsed / 140) * 0.06
+      : Math.sin(elapsed / 160) * 0.18;
+    drawPiece(x, y, part.piece, lay, Math.max(0, fade), ctx, spin, 1 + Math.sin(elapsed * 0.045) * (vertical ? 0.06 : 0.1));
   }
 
   function drawTake(part, lay, elapsed) {
@@ -2409,9 +2501,10 @@
       loopOn = false;
       return;
     }
-    const faceWant = rootEl.querySelector(".chess-faceoff") ? 1 : 0;
+    const faceWant = rootEl.querySelector(".chess-faceoff:not(.is-pick)") ? 1 : 0;
     faceShift += (faceWant - faceShift) * (reduceMotion ? 1 : 0.16);
     if (Math.abs(faceShift - faceWant) < 0.012) faceShift = faceWant;
+    pumpFinale(now);
     if (anim) {
       if (!anim.start) anim.start = now;
       anim.t = Math.min(1, (now - anim.start) / anim.dur);
@@ -2563,16 +2656,12 @@
     if (state.result && state.result.kind === "stale") return "Stalemate. Nobody wins.";
     if (follow) return `${who} · take the gold step, or tap the landing square to stay`;
     if (promo) return `${who} · choose a piece`;
-    if (selected && state.board[selected.f] && state.board[selected.f][selected.r]) {
-      const picked = state.board[selected.f][selected.r];
-      if (pawnFork(picked, selected.f, selected.r)) {
-        const [sf] = stepOf(picked.side);
-        return `${who} · ${sf !== 0 ? "straight, up, or down" : "straight, left, or right"}`;
-      }
-    }
     if (aim) return `${who} · ${aimHint()}`;
-    if (inCheck(state, state.turn)) return `${who} · check`;
-    return `${who} to move`;
+    const living = livingSides();
+    const votes = living.filter((side) => drawVotes[side]).length;
+    const vote = votes ? ` · draw ${votes}/${living.length}` : "";
+    if (inCheck(state, state.turn)) return `${who} · check${vote}`;
+    return `${who} to move${vote}`;
   }
 
   function shotText() {
@@ -2599,7 +2688,7 @@
           <button type="button" class="chess-back" data-act="close">Back</button>
           <p class="chess-kicker">Chess</p>
           <h2>A normal board</h2>
-          <p>White sits on the left and moves first. Next you pick how many are playing, up to four. Three and four use a bigger board, each side a different color. Checkmate wins. With more than two, the last king left wins.</p>
+          <p>White sits on the left and moves first. Next you pick how many are playing, up to four. Three and four use a bigger board, each side a different color. Checkmate wins. With more than two, the last king left wins. Draw needs every side, and each bot has its own vote. Resign removes your king. If every side has only a king, the game draws.</p>
           <button type="button" class="chess-go" data-act="pvp">Two players</button>
           <button type="button" class="chess-go chess-ghost" data-act="cpu">Versus computer</button>
         </section>`;
@@ -2614,6 +2703,7 @@
         <button type="button" class="chess-back" data-act="rules">${rulesOpen ? "Hide" : "Rules"}</button>
       </div>
       ${rulesOpen ? `<section class="chess-rules">${rulesBody()}</section>` : ""}
+      ${phase === "play" && state ? pactBar() : ""}
       ${promoMenu()}
       ${end ? `<div class="chess-spoils${seats > 2 ? " is-crowd" : ""}" style="--seats:${seatList().length}">${seatList().map((side) => spoilSide(side)).join("")}<div class="spoil-actions"><button type="button" class="chess-go" data-act="rematch">Rematch</button><button type="button" class="chess-go chess-ghost" data-act="menu">Menu</button></div></div>` : ""}
       ${cardBar()}`;
@@ -2649,12 +2739,13 @@
 
   function rulesBody() {
     const lines = RULES.classic.map(([name, copy]) => `<li><strong>${name}.</strong> ${copy}</li>`).join("");
-    return `<h3>The pieces</h3><ul>${lines}</ul><p>You cannot leave your own king in check. A pawn that reaches the far side becomes a queen, a rook, a bishop, or a knight. Only checkmate wins. With three or four players the board is bigger, each army has its own color, and the last king left wins. In those games, a pawn sitting two squares ahead of where it started must choose straight or to either side. That pawn keeps the direction you pick.</p><p>After both sides have moved, three powers sit at the bottom. Using one spends your turn, and the other two lock. Four moves later, three different powers from the powers in this game arrive. Right click a card to read it.</p><p>Decoy leaves a fake piece for 15 moves. Taking it destroys the taker too, unless the taker is a king. Gamble spins a pawn into a random piece, and sometimes removes it. Firework straps a rocket to your pawn and sends it straight at the enemy. Puppet moves an enemy pawn. Feather lets a piece jump over any piece for five moves. Storm steps every pawn forward. Curse turns a piece, not a pawn, into a king or a pawn for four moves. Banish sends a piece home. Combo does not spend your turn. It marks a pawn or a knight. A pawn keeps capturing forward, up to three pieces. A knight steps forward, then captures in an L, and can do that again, up to three pieces. Misfile swaps two of your pieces, not the king. Flood hides a 2 by 3 patch that cannot cover a king, warns after 1 to 6 moves, gives both players one more move, then destroys everything there. Smoke covers a 2 by 2 patch for 5 moves. The player who placed it can see inside. The other player cannot.</p>`;
+    return `<h3>The pieces</h3><ul>${lines}</ul><p>You cannot leave your own king in check. A pawn that reaches the far side becomes a queen, a rook, a bishop, or a knight. Only checkmate wins. With three or four players the board is bigger, each army has its own color, and the last king left wins. In those games a pawn's first move is one or two squares straight forward, the same as a normal pawn. After that it moves one square up, down, left, or right, and captures the same way, but it cannot step back toward its own side. Before those games start, the board pauses. Left click a color to switch it between a player and a bot, then press ready. Draw, above the board, goes through when every side has pressed it. Each bot has its own vote. A bot usually leaves Draw alone, and it is more likely to press when it has few pieces left. It can also press first. Resign removes your own king. A bot can resign at any time, but almost never does. If every side has only a king, the game draws on its own.</p><p>After both sides have moved, three powers sit at the bottom. Using one spends your turn, and the other two lock. Four moves later, three different powers from the powers in this game arrive. Right click a card to read it.</p><p>Decoy leaves a fake piece for 15 moves. Taking it destroys the taker too, unless the taker is a king. Gamble spins a pawn into a random piece, and sometimes removes it. Firework straps a rocket to your pawn and sends it straight at the enemy. Puppet moves an enemy pawn. Feather lets a piece jump over any piece for five moves. Storm steps every pawn forward. Curse turns a piece, not a pawn, into a king or a pawn for four moves. Banish sends a piece home. Combo does not spend your turn. It marks a pawn or a knight for 4 of that side's moves. A pawn keeps capturing forward, up to three pieces. A knight steps forward, then captures in an L, and can do that again, up to three pieces. Misfile swaps two of your pieces, not the king. Flood hides a 2 by 3 patch that cannot cover a king, warns after 1 to 6 moves, gives both players one more move, then destroys everything there. Smoke covers a 2 by 2 patch for 5 moves. The player who placed it can see inside. The other player cannot.</p>`;
   }
 
   function syncHud() {
     const status = ui.querySelector("[data-status]");
     const bar = ui.querySelector(".power-bar");
+    paintPact();
     if (!status || rulesOpen || promo || phase === "end" || !bar || bar.dataset.side !== cardSide()) {
       render();
       return;
@@ -2680,11 +2771,17 @@
     taken = [];
     takeGen = 0;
     busy = true;
+    drawVotes = { w: false, b: false, r: false, u: false };
+    clearDrawTimers();
+    finale = null;
+    endHow = null;
+    resetBots();
     if (poolPick.length >= 6) state.pool = poolPick.slice();
     render();
     showFaceoff().then(() => {
       if (phase !== "play" || !state) return;
       busy = false;
+      paintPact();
       if (botTurn()) think = window.setTimeout(cpuPlay, 400);
     });
   }
@@ -2700,15 +2797,23 @@
     return new Promise((resolve) => {
       const layer = document.createElement("div");
       const crowd = seatList();
-      layer.className = crowd.length > 2 ? "chess-faceoff is-crowd" : "chess-faceoff";
-      if (crowd.length > 2) layer.style.setProperty("--seats", String(crowd.length));
+      const stay = crowd.length > 2;
+      layer.className = stay ? "chess-faceoff is-pick" : "chess-faceoff";
       const blackRole = mode === "cpu" ? "Computer" : "Black";
-      layer.innerHTML = crowd.length > 2
-        ? crowd.map((side) => `
-        <div class="face face-${side}">
-          <div class="face-bust"><img alt="" src="${pieceFace(side, "king")}"></div>
-          <div class="face-copy"><p>${playerTitle(side)}</p><em>${sideLabel(side)}</em></div>
-        </div>`).join("")
+      layer.innerHTML = stay
+        ? `<div class="pick-card">
+          <p class="chess-kicker">Paused</p>
+          <h2>Who plays?</h2>
+          <p>Left click a color to switch it between a player and a bot. Nothing moves until you press ready.</p>
+          <div class="pick-seats" style="--seats:${crowd.length}">
+            ${crowd.map((side) => `
+            <button type="button" class="face face-${side}${bots[side] ? " is-bot" : ""}" data-side="${side}">
+              <div class="face-bust"><img alt="" src="${pieceFace(side, "king")}"></div>
+              <div class="face-copy"><p>${SIDE_NAME[side]}</p><em>${seatRole(side)}</em></div>
+            </button>`).join("")}
+          </div>
+          <button type="button" class="chess-go" data-act="ready">Ready</button>
+        </div>`
         : `
         <div class="face face-w">
           <div class="face-bust"><img alt="" src="${pieceFace("w", "king")}"></div>
@@ -2721,6 +2826,29 @@
         <b class="face-vs">VS</b>`;
       rootEl.appendChild(layer);
       sfx("chime");
+      if (stay) {
+        layer.addEventListener("pointerdown", (event) => {
+          if (gen !== faceGen) return;
+          const ready = event.target.closest("[data-act='ready']");
+          if (ready) {
+            event.preventDefault();
+            event.stopPropagation();
+            faceGen += 1;
+            layer.classList.add("is-out");
+            window.setTimeout(() => {
+              layer.remove();
+              resolve();
+            }, reduceMotion ? 0 : 280);
+            return;
+          }
+          const face = event.target.closest(".face");
+          if (!face || !face.dataset.side) return;
+          event.preventDefault();
+          event.stopPropagation();
+          toggleSeat(face.dataset.side);
+        });
+        return;
+      }
       let settled = false;
       const finish = () => {
         rootEl.removeEventListener("pointerdown", skip);
@@ -3131,6 +3259,7 @@
     if (state.board[landF] && state.board[landF][landR]) applyChain(state, move, true);
     finishTurn(state, side);
     state.ply += 1;
+    spendCombo(side);
     expireDecoys(state, true);
     tickFloods(true);
     refreshHands();
@@ -3153,20 +3282,369 @@
   function afterAnim() {
     settleBoard((end) => {
       if (!state || phase === "menu") return;
-      if (end.kind === "mate" || end.kind === "stale") {
+      if (end.kind === "stale") {
         state.result = end;
+        beginFinale("draw");
+        return;
+      }
+      if (end.kind === "mate") {
+        state.result = end;
+        if (endHow === "resign") state.result.how = "resign";
+        endHow = null;
         phase = "end";
-        tone(end.kind === "mate" ? 660 : 140, 0.2);
+        tone(660, 0.2);
         render();
         return;
       }
+      endHow = null;
       syncHud();
       if (botTurn() && phase === "play") think = window.setTimeout(cpuPlay, 320);
     });
   }
 
+  function livingSides() {
+    if (!state) return [];
+    return seatList().filter((side) => findKing(state, side));
+  }
+
+  function onlyKing(side) {
+    let n = 0;
+    let king = false;
+    eachPiece(state, (piece) => {
+      if (piece.side !== side) return;
+      n += 1;
+      if (piece.type === "king") king = true;
+    });
+    return king && n === 1;
+  }
+
+  function allKingsLeft() {
+    const living = livingSides();
+    return living.length >= 2 && living.every((side) => onlyKing(side));
+  }
+
+  function drawNeeded() {
+    return livingSides();
+  }
+
+  function drawReady() {
+    const need = drawNeeded();
+    return need.length > 0 && need.every((side) => drawVotes[side]);
+  }
+
+  function clearDrawTimers() {
+    drawTimers.forEach((id) => window.clearTimeout(id));
+    drawTimers = [];
+  }
+
+  function canPact() {
+    return phase === "play" && state && !busy && !anim && !promo && !aim && !botTurn() && !!findKing(state, state.turn);
+  }
+
+  function pactBar() {
+    const living = livingSides();
+    const votes = living.filter((side) => drawVotes[side]);
+    const mine = !!(state && drawVotes[state.turn]);
+    const off = canPact() ? "" : "disabled";
+    const who = votes.map((side) => sideLabel(side)).join(", ");
+    return `<div class="chess-pact">
+      <button type="button" class="pact-btn${mine ? " is-on" : ""}" data-act="draw" ${off} title="${who ? `Voted: ${who}` : "Every player presses this to draw"}">Draw ${votes.length}/${living.length}</button>
+      <button type="button" class="pact-btn pact-resign" data-act="resign" ${off}>Resign</button>
+    </div>`;
+  }
+
+  function paintPact() {
+    const box = ui.querySelector(".chess-pact");
+    if (!box || !state || phase !== "play") return;
+    box.style.top = "";
+    const living = livingSides();
+    const votes = living.filter((side) => drawVotes[side]);
+    const drawBtn = box.querySelector("[data-act='draw']");
+    const resignBtn = box.querySelector("[data-act='resign']");
+    const off = !canPact();
+    if (drawBtn) {
+      drawBtn.textContent = `Draw ${votes.length}/${living.length}`;
+      drawBtn.classList.toggle("is-on", !!drawVotes[state.turn]);
+      drawBtn.disabled = off;
+      const who = votes.map((side) => sideLabel(side)).join(", ");
+      drawBtn.title = who ? `Voted: ${who}` : "Every player presses this to draw";
+    }
+    if (resignBtn) resignBtn.disabled = off;
+  }
+
+  function showEnd() {
+    if (!state) return;
+    busy = false;
+    phase = "end";
+    tone(140, 0.2);
+    render();
+  }
+
+  function beginFinale(kind, side, done) {
+    if (!state || phase === "menu") return;
+    window.clearTimeout(think);
+    busy = true;
+    if (reduceMotion) {
+      if (done) done();
+      else showEnd();
+      return;
+    }
+    finale = {
+      kind,
+      side: side || null,
+      t0: performance.now(),
+      life: kind === "resign" ? 1500 : 1880,
+      done: done || null,
+      finished: false,
+      hit: false,
+      bits: Array.from({ length: 20 }, (_, i) => ({
+        a: (Math.PI * 2 * i) / 20 + Math.random() * 0.2,
+        d: 0.45 + Math.random() * 0.9,
+        s: 0.6 + Math.random() * 0.7,
+      })),
+    };
+    sfx(kind === "resign" ? "crack" : "chime");
+    if (kind === "draw") sfx("sparkle");
+  }
+
+  function pumpFinale(now) {
+    if (!finale || finale.finished) return;
+    if (phase === "menu") {
+      finale = null;
+      return;
+    }
+    const u = (now - finale.t0) / finale.life;
+    if (finale.kind === "resign" && u > 0.46 && !finale.hit) {
+      finale.hit = true;
+      tone(78, 0.28);
+    }
+    if (u < 1) return;
+    finale.finished = true;
+    const done = finale.done;
+    finale = null;
+    if (done) done();
+    else showEnd();
+  }
+
+  function drawFinale(lay) {
+    if (!finale) return;
+    const now = performance.now();
+    const u = Math.min(1, (now - finale.t0) / finale.life);
+    const cx = lay.ox + lay.size / 2;
+    const cy = lay.oy + lay.size / 2;
+    ctx.save();
+    ctx.fillStyle = `rgba(3, 8, 12, ${0.38 * Math.min(1, u * 2.4)})`;
+    ctx.fillRect(lay.ox - 16, lay.oy - 16, lay.size + 32, lay.size + 32);
+    if (finale.kind === "resign") drawResignFinale(lay, u, now, cx, cy);
+    else drawStaleFinale(lay, u, now, cx, cy);
+    ctx.restore();
+  }
+
+  function drawStaleFinale(lay, u, now, cx, cy) {
+    const grow = 1 - Math.pow(1 - Math.min(1, u / 0.62), 3);
+    ctx.strokeStyle = `rgba(242, 213, 107, ${0.9 * (1 - u * 0.55)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, lay.cell * (0.35 + grow * 3.1), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 * (1 - u * 0.4)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, lay.cell * (0.15 + grow * 2.1), 0, Math.PI * 2);
+    ctx.stroke();
+    finale.bits.forEach((bit, i) => {
+      const dist = lay.cell * (0.25 + u * bit.d * 2.5);
+      const x = cx + Math.cos(bit.a + now * 0.0004) * dist;
+      const y = cy + Math.sin(bit.a) * dist * 0.7 - u * u * lay.cell * 0.9;
+      ctx.globalAlpha = Math.max(0, 1 - u * 0.85);
+      ctx.fillStyle = i % 2 ? "#fff8df" : "#f2d56b";
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = Math.min(1, u / 0.22);
+    const title = Math.min(40, lay.cell * 0.62);
+    ctx.font = `700 ${title}px Orbitron, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const width = Math.min(lay.size - 24, ctx.measureText("STALEMATE").width + 56);
+    ctx.translate(cx, cy);
+    const pop = 0.86 + 0.14 * (1 - Math.pow(1 - Math.min(1, u / 0.3), 3));
+    ctx.scale(pop, pop);
+    ctx.fillStyle = "rgba(8, 12, 16, 0.82)";
+    ctx.fillRect(-width / 2, -title * 0.85, width, title * 1.85);
+    ctx.strokeStyle = "#f2d56b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-width / 2, -title * 0.85, width, title * 1.85);
+    ctx.fillStyle = "#f2d56b";
+    ctx.fillText("STALEMATE", 0, -title * 0.12);
+    ctx.font = `600 ${Math.max(12, title * 0.34)}px Orbitron, sans-serif`;
+    ctx.fillStyle = "#f7f1e4";
+    ctx.fillText("NOBODY WINS", 0, title * 0.48);
+  }
+
+  function drawResignFinale(lay, u, now, cx, cy) {
+    const ink = SIDE_INK[finale.side] || "#ff3355";
+    const name = (SIDE_NAME[finale.side] || "White").toUpperCase();
+    const drop = 1 - Math.pow(1 - Math.min(1, u / 0.42), 3);
+    const poleX = cx - lay.cell * 0.15;
+    const poleTop = lay.oy - lay.cell * 0.2 + drop * lay.cell * 0.85;
+    const wave = Math.sin(now / 150) * 8;
+    ctx.fillStyle = "#efe8dc";
+    ctx.fillRect(poleX - 3, poleTop, 6, lay.cell * 2.15);
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(poleX + 3, poleTop + 12);
+    ctx.quadraticCurveTo(poleX + lay.cell * 0.85, poleTop + wave, poleX + lay.cell * 1.55, poleTop + 16);
+    ctx.lineTo(poleX + lay.cell * 1.35, poleTop + lay.cell * 0.78);
+    ctx.quadraticCurveTo(poleX + lay.cell * 0.7, poleTop + lay.cell * 0.58 + wave, poleX + 3, poleTop + lay.cell * 0.66);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.8)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (u > 0.4) {
+      const ring = (u - 0.4) / 0.6;
+      ctx.globalAlpha = 1 - ring;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(poleX, poleTop + lay.cell * 2.15, lay.cell * (0.2 + ring * 1.4), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    finale.bits.forEach((bit, i) => {
+      const fall = Math.min(1, u * bit.s);
+      const x = cx + Math.cos(bit.a) * lay.cell * (0.4 + bit.d);
+      const y = lay.oy + fall * (lay.size * 0.75) + Math.sin(bit.a) * 10;
+      ctx.globalAlpha = Math.max(0, 1 - fall);
+      ctx.fillStyle = i % 2 ? ink : "#fff";
+      ctx.fillRect(x, y, 3 + (i % 3), 7);
+    });
+    ctx.globalAlpha = Math.min(1, u / 0.25);
+    const title = Math.min(34, lay.cell * 0.52);
+    ctx.font = `700 ${title}px Orbitron, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = ink;
+    ctx.fillText(name, cx, cy + lay.cell * 0.35);
+    ctx.fillStyle = "#f7f1e4";
+    ctx.fillText("RESIGNS", cx, cy + lay.cell * 0.35 + title * 0.95);
+  }
+
+  function endDraw() {
+    if (!state || phase !== "play" || finale) return;
+    window.clearTimeout(think);
+    clearDrawTimers();
+    aim = null;
+    selected = null;
+    follow = null;
+    marks = [];
+    state.result = { kind: "stale" };
+    beginFinale("draw");
+  }
+
+  function armySize(side) {
+    let n = 0;
+    eachPiece(state, (piece) => {
+      if (piece.side === side) n += 1;
+    });
+    return n;
+  }
+
+  function botDrawChance(side) {
+    const n = armySize(side);
+    if (n <= 1) return 0.62;
+    if (n <= 2) return 0.34;
+    if (n <= 4) return 0.12;
+    if (n <= 7) return 0.04;
+    return 0.012;
+  }
+
+  function botResignChance(side) {
+    const n = armySize(side);
+    if (n <= 1) return 0.025;
+    if (n <= 3) return 0.008;
+    return 0.002;
+  }
+
+  function castDraw(side) {
+    if (!state || phase !== "play" || !bots[side] || drawVotes[side]) return;
+    if (!findKing(state, side)) return;
+    drawVotes[side] = true;
+    sfx("blip");
+    if (drawReady() || allKingsLeft()) {
+      endDraw();
+      return;
+    }
+    paintPact();
+    const status = ui.querySelector("[data-status]");
+    if (status && phase === "play") status.textContent = statusText();
+  }
+
+  function nudgeDrawBots() {
+    if (!state || phase !== "play") return;
+    livingSides().filter((side) => bots[side] && !drawVotes[side]).forEach((side, i) => {
+      const id = window.setTimeout(() => {
+        if (!state || phase !== "play" || drawVotes[side] || !findKing(state, side)) return;
+        if (Math.random() < botDrawChance(side)) castDraw(side);
+      }, 480 + i * 520);
+      drawTimers.push(id);
+    });
+  }
+
+  function pressDraw() {
+    if (!canPact()) return;
+    const side = state.turn;
+    drawVotes[side] = !drawVotes[side];
+    sfx("blip");
+    if (drawVotes[side] && (drawReady() || allKingsLeft())) {
+      endDraw();
+      return;
+    }
+    paintPact();
+    const status = ui.querySelector("[data-status]");
+    if (status) status.textContent = statusText();
+    if (drawVotes[side]) nudgeDrawBots();
+  }
+
+  function resignSide(side) {
+    if (!state || phase !== "play" || busy || anim || !findKing(state, side)) return;
+    busy = true;
+    window.clearTimeout(think);
+    clearDrawTimers();
+    selected = null;
+    follow = null;
+    promo = null;
+    marks = [];
+    aim = null;
+    ghost = null;
+    drawVotes[side] = false;
+    explodeSide(side, wipeGen, () => {
+      if (!state || phase !== "play") return;
+      finishTurn(state, side);
+      beginFinale("resign", side, () => {
+        endHow = "resign";
+        afterAnim();
+      });
+    });
+  }
+
   function cpuPlay() {
     if (phase !== "play" || !state || !botTurn() || anim || busy) return;
+    if (allKingsLeft()) {
+      endDraw();
+      return;
+    }
+    const side = state.turn;
+    if (Math.random() < botResignChance(side)) {
+      resignSide(side);
+      return;
+    }
+    if (!drawVotes[side] && Math.random() < botDrawChance(side)) {
+      castDraw(side);
+      if (phase !== "play") return;
+    }
     if (!botUsed && tryBotPower()) return;
     botUsed = false;
     const move = botMove(state);
@@ -3494,6 +3972,14 @@
         explodeSide(fallen[0], gen, step);
         return;
       }
+      seatList().forEach((side) => {
+        if (!findKing(state, side)) drawVotes[side] = false;
+      });
+      if (allKingsLeft()) {
+        busy = false;
+        done({ kind: "stale" });
+        return;
+      }
       if (seats === 2) {
         const deadW = !findKing(state, "w");
         const deadB = !findKing(state, "b");
@@ -3536,6 +4022,7 @@
     expireDecoys(state, true);
     tickFloods(true);
     finishTurn(state, side);
+    spendCombo(side);
     if (hand) state.seal[side] = { until: state.ply + 4, prev: hand };
     aim = null;
     ghost = null;
@@ -3550,7 +4037,12 @@
     refreshHands();
     settleBoard((end) => {
       if (!state || phase === "menu") return;
-      if (end.kind === "mate" || end.kind === "stale") {
+      if (end.kind === "stale") {
+        state.result = end;
+        beginFinale("draw");
+        return;
+      }
+      if (end.kind === "mate") {
         state.result = end;
         phase = "end";
         render();
@@ -3561,9 +4053,14 @@
     });
   }
 
+  function rewindSteps() {
+    return seats === 3 || seats === 4 ? seats : 2;
+  }
+
   function rewindOk() {
-    if (!state.past || state.past.length < 2) return false;
-    return state.past[state.past.length - 2].turn === state.turn;
+    const steps = rewindSteps();
+    if (!state.past || state.past.length < steps) return false;
+    return state.past[state.past.length - steps].turn === state.turn;
   }
 
   function cardBar() {
@@ -3577,7 +4074,7 @@
       const armed = aim && aim.id === id ? " is-armed" : "";
       const open = detailId === id ? " is-open" : "";
       const cold = id === "rewind" && !rewindOk();
-      const hint = !lock && cold ? "No moves to undo" : "Right click for details";
+      const hint = !lock && cold ? (seats > 2 ? `Need ${seats} moves` : "No moves to undo") : "Right click for details";
       return `<button type="button" class="power-card pow-${id}${armed}${open}" data-act="card" data-id="${id}" ${lock || cold ? "disabled" : ""}><span class="pow-seal">${glyph(id)}</span><strong>${POWER[id].name}</strong><em>${hint}</em></button>`;
     }).join("");
     const note = lock ? `New powers in ${left}` : "Use one. It spends the turn.";
@@ -3586,27 +4083,47 @@
     return `${sheet}<div class="power-bar${lock ? " is-locked" : ""}" data-side="${side}"><p class="power-note">${note}</p>${cards}</div>`;
   }
 
-  function drawFeatherMark(spot, lay) {
+  function drawFeatherMark(spot, lay, piece) {
+    const now = performance.now();
+    const sway = Math.sin(now / 680) * 0.1;
+    let drop = 0;
+    if (piece && piece.featherAt) {
+      const u = Math.min(1, (now - piece.featherAt) / 420);
+      const e = 1 - Math.pow(1 - u, 3);
+      drop = (1 - e) * -lay.cell * 0.55;
+    }
     ctx.save();
-    ctx.translate(spot.x + lay.cell * 0.22, spot.y - lay.cell * 0.34);
-    ctx.rotate(-0.5);
-    ctx.fillStyle = "#f7fbff";
-    ctx.strokeStyle = "#9ec4de";
-    ctx.lineWidth = 1.4;
+    ctx.translate(spot.x + lay.cell * 0.18, spot.y - lay.cell * 0.3 + drop);
+    ctx.rotate(-0.6 + sway);
+    const len = lay.cell * 0.46;
+    ctx.strokeStyle = "rgba(86, 104, 122, 0.9)";
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
-    ctx.moveTo(0, lay.cell * 0.16);
-    ctx.quadraticCurveTo(lay.cell * 0.16, 0, 0, -lay.cell * 0.2);
-    ctx.quadraticCurveTo(-lay.cell * 0.12, -lay.cell * 0.02, 0, lay.cell * 0.16);
+    ctx.moveTo(0, len * 0.42);
+    ctx.quadraticCurveTo(len * 0.02, 0, 0, -len * 0.52);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(248, 252, 255, 0.94)";
+    ctx.strokeStyle = "rgba(168, 194, 212, 0.95)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, len * 0.36);
+    ctx.bezierCurveTo(len * 0.24, len * 0.1, len * 0.18, -len * 0.22, 0, -len * 0.48);
+    ctx.bezierCurveTo(-len * 0.06, -len * 0.12, -len * 0.1, len * 0.08, 0, len * 0.36);
     ctx.fill();
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, lay.cell * 0.16);
-    ctx.lineTo(0, -lay.cell * 0.16);
-    ctx.stroke();
+    ctx.strokeStyle = "rgba(186, 208, 222, 0.8)";
+    ctx.lineWidth = 0.7;
+    for (let i = 0; i < 5; i += 1) {
+      const t = -0.32 + i * 0.13;
+      ctx.beginPath();
+      ctx.moveTo(0, len * t);
+      ctx.lineTo(len * (0.1 + (i % 2) * 0.04), len * (t - 0.05));
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  function drawComboMark(spot, lay) {
+  function drawComboMark(spot, lay, left) {
     ctx.save();
     ctx.translate(spot.x - lay.cell * 0.28, spot.y - lay.cell * 0.3);
     ctx.strokeStyle = "#f2d56b";
@@ -3621,6 +4138,13 @@
     ctx.lineTo(0, 2);
     ctx.lineTo(5, 7);
     ctx.stroke();
+    if (left) {
+      ctx.font = `700 ${Math.max(11, lay.cell * 0.22)}px Orbitron, sans-serif`;
+      ctx.fillStyle = "#f2d56b";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(left), 8, 4);
+    }
     ctx.restore();
   }
 
@@ -3628,18 +4152,24 @@
     const now = performance.now() / 1000;
     ctx.save();
     ctx.translate(spot.x, spot.y);
-    ctx.fillStyle = "rgba(186, 230, 255, 0.16)";
-    ctx.strokeStyle = "rgba(214, 244, 255, 0.9)";
-    ctx.lineWidth = 1.6;
+    const glaze = ctx.createRadialGradient(0, -lay.cell * 0.1, lay.cell * 0.04, 0, 0, lay.cell * 0.46);
+    glaze.addColorStop(0, "rgba(255, 255, 255, 0.34)");
+    glaze.addColorStop(0.5, "rgba(186, 226, 246, 0.16)");
+    glaze.addColorStop(1, "rgba(140, 190, 220, 0)");
+    ctx.fillStyle = glaze;
     ctx.beginPath();
-    ctx.arc(0, 0, lay.cell * 0.4, 0, Math.PI * 2);
+    ctx.ellipse(0, lay.cell * 0.02, lay.cell * 0.32, lay.cell * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = "rgba(232, 248, 255, 0.8)";
+    ctx.lineWidth = 1.25;
     ctx.stroke();
-    for (let i = 0; i < 6; i += 1) {
-      const a = now * 0.35 + i * (Math.PI / 3);
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 7; i += 1) {
+      const a = -2.2 + i * 0.52 + Math.sin(now * 0.45 + i) * 0.03;
+      const len = lay.cell * (0.12 + (i % 3) * 0.045);
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * lay.cell * 0.22, Math.sin(a) * lay.cell * 0.22);
-      ctx.lineTo(Math.cos(a) * lay.cell * (0.34 + (i % 2) * 0.08), Math.sin(a) * lay.cell * (0.34 + (i % 2) * 0.08));
+      ctx.moveTo(Math.cos(a) * lay.cell * 0.2, Math.sin(a) * lay.cell * 0.18);
+      ctx.lineTo(Math.cos(a) * (lay.cell * 0.2 + len), Math.sin(a) * (lay.cell * 0.18 + len * 0.85));
       ctx.stroke();
     }
     ctx.restore();
@@ -3662,30 +4192,77 @@
       if (burst.kind === "firework") {
         drawFirework(ctx, spot.x, spot.y, lay.cell, u);
       } else if (burst.kind === "flood") {
-        ctx.globalCompositeOperation = "lighter";
-        const wave = Math.sin(u * Math.PI);
-        ctx.fillStyle = `rgba(70, 180, 255, ${0.35 * (1 - u)})`;
-        ctx.fillRect(spot.x - lay.cell / 2, spot.y - lay.cell / 2, lay.cell, lay.cell);
-        ctx.fillStyle = `rgba(220, 246, 255, ${0.8 * (1 - u)})`;
-        ctx.beginPath();
-        ctx.ellipse(spot.x, spot.y + lay.cell * (0.2 - u * 0.45), lay.cell * 0.42, lay.cell * (0.12 + wave * 0.16), 0, 0, Math.PI * 2);
-        ctx.fill();
+        const rise = Math.min(1, u / 0.42);
+        const top = spot.y + lay.cell / 2 - lay.cell * rise;
+        ctx.fillStyle = `rgba(28, 98, 158, ${0.62 * (1 - u * 0.35)})`;
+        ctx.fillRect(spot.x - lay.cell / 2, top, lay.cell, lay.cell * rise);
+        ctx.fillStyle = `rgba(226, 244, 255, ${0.75 * (1 - u)})`;
+        ctx.fillRect(spot.x - lay.cell / 2, top - 3, lay.cell, 5);
         burst.bits.forEach((bit, i) => {
-          const rise = u * lay.cell * (0.4 + bit.d * 0.5);
-          ctx.fillStyle = i % 2 ? `rgba(180, 230, 255, ${1 - u})` : `rgba(255,255,255,${1 - u})`;
+          const arc = u * lay.cell * (0.25 + bit.d * 0.35);
+          const fall = u * u * lay.cell * 0.55;
+          ctx.fillStyle = i % 2 ? `rgba(190, 230, 255, ${1 - u})` : `rgba(255,255,255,${0.9 * (1 - u)})`;
           ctx.beginPath();
-          ctx.arc(spot.x + Math.cos(bit.a) * lay.cell * 0.22, spot.y + lay.cell * 0.2 - rise, 2.2 + (1 - u) * 2, 0, Math.PI * 2);
+          ctx.arc(spot.x + Math.cos(bit.a) * arc, spot.y - lay.cell * 0.15 * rise + fall, 1.6 + (1 - u) * 2.2, 0, Math.PI * 2);
           ctx.fill();
         });
       } else if (burst.kind === "ice") {
-        ctx.strokeStyle = `rgba(198, 236, 255, ${1 - u})`;
-        ctx.lineWidth = 2;
-        burst.bits.forEach((bit) => {
-          const len = lay.cell * (0.12 + u * bit.d);
+        ctx.fillStyle = `rgba(226, 244, 255, ${0.28 * (1 - u)})`;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, lay.cell * (0.2 + u * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(236, 248, 255, ${1 - u})`;
+        ctx.lineWidth = 1.4;
+        burst.bits.slice(0, 10).forEach((bit) => {
+          const len = lay.cell * (0.08 + u * bit.d * 0.55);
           ctx.beginPath();
-          ctx.moveTo(spot.x, spot.y);
-          ctx.lineTo(spot.x + Math.cos(bit.a) * len, spot.y + Math.sin(bit.a) * len);
+          ctx.moveTo(spot.x + Math.cos(bit.a) * lay.cell * 0.12, spot.y + Math.sin(bit.a) * lay.cell * 0.12);
+          ctx.lineTo(spot.x + Math.cos(bit.a) * (lay.cell * 0.12 + len), spot.y + Math.sin(bit.a) * (lay.cell * 0.12 + len));
           ctx.stroke();
+        });
+      } else if (burst.kind === "hole") {
+        ctx.fillStyle = `rgba(20, 12, 8, ${0.45 * (1 - u)})`;
+        ctx.beginPath();
+        ctx.ellipse(spot.x, spot.y, lay.cell * (0.2 + u * 0.7), lay.cell * (0.12 + u * 0.4), 0, 0, Math.PI * 2);
+        ctx.fill();
+        burst.bits.forEach((bit) => {
+          const dist = lay.cell * (0.1 + u * bit.d * 0.45);
+          const fall = u * u * lay.cell * 0.35;
+          ctx.fillStyle = `rgba(168, 132, 90, ${1 - u})`;
+          ctx.fillRect(spot.x + Math.cos(bit.a) * dist, spot.y + Math.sin(bit.a) * dist * 0.4 + fall, 3, 2);
+        });
+      } else if (burst.kind === "boom") {
+        ctx.fillStyle = `rgba(255, 236, 200, ${Math.max(0, 1 - u * 1.6)})`;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, lay.cell * (0.12 + u * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 120, 30, ${Math.max(0, 0.8 - u)})`;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, lay.cell * (0.2 + u * 1.05), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(60, 60, 64, ${0.35 * (1 - u * 0.4)})`;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y - u * lay.cell * 0.45, lay.cell * (0.18 + u * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+        burst.bits.forEach((bit) => {
+          const dist = lay.cell * u * bit.d * 1.15;
+          const fall = u * u * lay.cell * 0.4;
+          ctx.fillStyle = `rgba(255, 150, 40, ${1 - u})`;
+          ctx.beginPath();
+          ctx.arc(spot.x + Math.cos(bit.a) * dist, spot.y + Math.sin(bit.a) * dist + fall, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (burst.kind === "poof" || burst.kind === "glint") {
+        const gold = burst.kind === "glint";
+        burst.bits.slice(0, 12).forEach((bit) => {
+          const dist = lay.cell * u * bit.d * (gold ? 0.7 : 0.55);
+          const rise = u * lay.cell * (gold ? 0.15 : 0.35);
+          ctx.fillStyle = gold
+            ? `rgba(242, 213, 107, ${1 - u})`
+            : `rgba(150, 146, 140, ${0.85 * (1 - u)})`;
+          ctx.beginPath();
+          ctx.arc(spot.x + Math.cos(bit.a) * dist, spot.y + Math.sin(bit.a) * dist * 0.6 - rise, gold ? 2 : 3.2 + (1 - u) * 2, 0, Math.PI * 2);
+          ctx.fill();
         });
       } else {
         const hot = burst.kind === "snipe" ? "255, 48, 42" : "255, 168, 48";
@@ -3771,26 +4348,39 @@
     (state.smokes || []).forEach((smoke) => {
       if (state.ply >= smoke.until) return;
       const own = smoke.side === viewerSide();
-      for (let df = 0; df < 2; df += 1) {
-        for (let dr = 0; dr < 2; dr += 1) {
-          const x = lay.ox + (smoke.f + df) * lay.cell;
-          const y = cellY(smoke.r + dr, lay);
-          const cx = x + lay.cell / 2;
-          const cy = y + lay.cell / 2;
-          ctx.save();
-          ctx.fillStyle = own ? "rgba(232, 236, 244, 0.2)" : "rgba(24, 26, 34, 0.92)";
-          ctx.fillRect(x, y, lay.cell, lay.cell);
-          for (let i = 0; i < 4; i += 1) {
-            const ox = Math.sin(now * 0.7 + df * 2 + i) * lay.cell * 0.16;
-            const oy = Math.cos(now * 0.5 + dr + i * 1.4) * lay.cell * 0.12;
-            ctx.beginPath();
-            ctx.fillStyle = own ? `rgba(255,255,255,${0.08 + i * 0.03})` : `rgba(190, 196, 210, ${0.16 + i * 0.07})`;
-            ctx.ellipse(cx + ox, cy + oy, lay.cell * (0.22 + i * 0.04), lay.cell * (0.16 + (i % 2) * 0.04), now * 0.2 + i, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
+      const x0 = lay.ox + smoke.f * lay.cell;
+      const y0 = cellY(smoke.r + 1, lay);
+      const w = lay.cell * 2;
+      const h = lay.cell * 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0 - 2, y0 - 2, w + 4, h + 4);
+      ctx.clip();
+      if (!own) {
+        ctx.fillStyle = "rgba(22, 24, 30, 0.62)";
+        ctx.fillRect(x0, y0, w, h);
       }
+      const puffs = own ? 5 : 8;
+      for (let i = 0; i < puffs; i += 1) {
+        const drift = now * (0.12 + (i % 3) * 0.04);
+        const px = x0 + w * (0.18 + (i * 0.17) % 0.7) + Math.sin(drift * 2 + i) * lay.cell * 0.1;
+        const py = y0 + h * (0.3 + (i * 0.19) % 0.55) - ((drift * 18 + i * 11) % (h * 0.28));
+        const rad = lay.cell * (own ? 0.26 : 0.4) + (i % 3) * lay.cell * 0.05;
+        const g = ctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+        if (own) {
+          g.addColorStop(0, `rgba(255, 255, 255, ${0.06 + (i % 2) * 0.03})`);
+          g.addColorStop(1, "rgba(255, 255, 255, 0)");
+        } else {
+          g.addColorStop(0, `rgba(214, 218, 226, ${0.5 - i * 0.03})`);
+          g.addColorStop(0.5, "rgba(62, 66, 76, 0.78)");
+          g.addColorStop(1, "rgba(16, 18, 24, 0)");
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     });
   }
 
@@ -3805,48 +4395,51 @@
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const bulge = Math.sin(Math.PI * u) * lay.cell * 1.45 * part.bend;
+    const bulge = Math.sin(Math.PI * u) * lay.cell * 0.72 * part.bend;
     const px = a.x + dx * e + nx * bulge;
-    const py = a.y + dy * e + ny * bulge - Math.sin(Math.PI * u) * lay.cell * 0.55;
+    const py = a.y + dy * e + ny * bulge - Math.sin(Math.PI * u) * lay.cell * 0.85;
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = part.bend > 0 ? "rgba(46, 231, 255, 0.9)" : "rgba(255, 46, 166, 0.9)";
-    ctx.lineWidth = Math.max(2, lay.cell * 0.06);
+    ctx.fillStyle = "rgba(40, 24, 12, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(a.x + dx * e, a.y + dy * e + lay.cell * 0.32, lay.cell * 0.16, lay.cell * 0.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(90, 70, 48, 0.35)";
+    ctx.lineWidth = Math.max(2, lay.cell * 0.04);
     ctx.lineCap = "round";
     ctx.beginPath();
-    for (let i = 0; i <= 10; i += 1) {
-      const t = (i / 10) * u;
+    for (let i = 0; i <= 8; i += 1) {
+      const t = (i / 8) * u;
       const te = t * t * t * (t * (t * 6 - 15) + 10);
-      const lift = Math.sin(Math.PI * t) * lay.cell * 1.45 * part.bend;
+      const lift = Math.sin(Math.PI * t) * lay.cell * 0.72 * part.bend;
       const sx = a.x + dx * te + nx * lift;
-      const sy = a.y + dy * te + ny * lift - Math.sin(Math.PI * t) * lay.cell * 0.55;
+      const sy = a.y + dy * te + ny * lift - Math.sin(Math.PI * t) * lay.cell * 0.85;
       if (i === 0) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
-    for (let i = 0; i < 6; i += 1) {
-      const t = Math.max(0, u - i * 0.05);
-      const te = t * t * t * (t * (t * 6 - 15) + 10);
-      const lift = Math.sin(Math.PI * t) * lay.cell * 1.45 * part.bend;
-      const sx = a.x + dx * te + nx * lift;
-      const sy = a.y + dy * te + ny * lift - Math.sin(Math.PI * t) * lay.cell * 0.55;
-      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.95)" : "rgba(255, 214, 90, 0.9)";
+    ctx.restore();
+    drawPiece(px, py, part.piece, lay, 1, ctx, u * Math.PI * 0.45 * part.bend, 1 + Math.sin(Math.PI * u) * 0.08);
+  }
+
+  function drawGust(lay, wind, elapsed) {
+    const df = wind[0] || 0;
+    const dr = wind[1] || 0;
+    ctx.save();
+    ctx.strokeStyle = "rgba(236, 226, 204, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 16; i += 1) {
+      const travel = (elapsed * 0.55 + i * 48) % (lay.size + 60);
+      const across = (i * 67) % lay.size;
+      const x = df ? lay.ox + (df > 0 ? travel - 30 : lay.size - travel) : lay.ox + across;
+      const y = dr ? lay.oy + (dr < 0 ? travel - 30 : lay.size - travel) : lay.oy + across;
+      ctx.globalAlpha = 0.18 + (i % 3) * 0.08;
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(1.6, lay.cell * 0.035), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - df * 26, y + dr * 26);
+      ctx.stroke();
     }
     ctx.restore();
-    if (u > 0.4 && u < 0.64) {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = `rgba(255, 244, 210, ${1 - Math.abs(u - 0.52) * 7})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc((a.x + b.x) / 2, (a.y + b.y) / 2, lay.cell * (0.18 + (u - 0.4) * 2.4), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-    drawPiece(px, py, part.piece, lay, 1, ctx, u * Math.PI * 2 * part.bend, 1 + Math.sin(Math.PI * u) * 0.34);
   }
 
   function drawMarks(lay) {
@@ -3900,23 +4493,30 @@
     if (!state) return;
     (state.holes || []).forEach((hole) => {
       if (state.ply >= hole.until) return;
-      for (let df = 0; df < 2; df += 1) {
-        for (let dr = 0; dr < 2; dr += 1) {
-          const x = lay.ox + (hole.f + df) * lay.cell;
-          const y = cellY(hole.r + dr, lay);
-          const g = ctx.createRadialGradient(x + lay.cell / 2, y + lay.cell / 2, 2, x + lay.cell / 2, y + lay.cell / 2, lay.cell * 0.62);
-          g.addColorStop(0, "#050505");
-          g.addColorStop(1, "#2a1a10");
-          ctx.fillStyle = g;
-          ctx.fillRect(x, y, lay.cell, lay.cell);
-          ctx.strokeStyle = "rgba(120, 78, 46, 0.85)";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x + 1.5, y + 1.5, lay.cell - 3, lay.cell - 3);
-          const dust = performance.now() / 1000;
-          ctx.fillStyle = "rgba(210, 180, 130, 0.45)";
-          ctx.fillRect(x + lay.cell * (0.25 + 0.5 * ((Math.sin(dust + df + dr) + 1) / 2)), y + ((dust * 36 + df * 20 + dr * 11) % lay.cell), 2, 2);
-        }
-      }
+      const x = lay.ox + hole.f * lay.cell;
+      const top = cellY(hole.r + 1, lay);
+      const w = lay.cell * 2;
+      const h = lay.cell * 2;
+      ctx.fillStyle = "#24160f";
+      ctx.fillRect(x, top, w, h);
+      const cx = x + w / 2;
+      const cy = top + h / 2;
+      const pit = ctx.createRadialGradient(cx, cy - lay.cell * 0.12, lay.cell * 0.12, cx, cy, lay.cell * 1.05);
+      pit.addColorStop(0, "#050505");
+      pit.addColorStop(0.62, "#100c09");
+      pit.addColorStop(1, "#3a2618");
+      ctx.fillStyle = pit;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + lay.cell * 0.04, w * 0.42, h * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(92, 60, 36, 0.95)";
+      ctx.lineWidth = Math.max(3, lay.cell * 0.07);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(214, 176, 124, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - lay.cell * 0.02, w * 0.32, h * 0.2, 0, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
     });
     (state.mines || []).forEach((field) => {
       if (state.ply >= field.until) return;
@@ -4085,7 +4685,10 @@
     const box = patchBox(f, r, 4, 4);
     fx.hidden = false;
     fx.innerHTML = `<div class="mine-scan" style="left:${box.left}px;top:${box.top}px;width:${box.size}px;height:${box.tall}px"></div>`;
-    await wait(520);
+    sfx("tick");
+    await wait(280);
+    sfx("tick");
+    await wait(420);
     clearFx();
   }
 
@@ -4116,8 +4719,8 @@
     }
     const box = patchBox(f, r, 2, 2);
     fx.hidden = false;
-    fx.innerHTML = `<div class="hole-break" style="left:${box.left}px;top:${box.top}px;width:${box.size}px;height:${box.tall}px"><i></i><i></i></div>`;
-    await wait(620);
+    fx.innerHTML = `<div class="hole-break" style="left:${box.left}px;top:${box.top}px;width:${box.size}px;height:${box.tall}px"><i></i><i></i><i></i><b></b></div>`;
+    await wait(760);
     clearFx();
   }
 
@@ -4152,8 +4755,8 @@
     }
     const spot = boardPoint(f, r);
     fx.hidden = false;
-    fx.innerHTML = `<div class="frost-burst" style="left:${spot.x}px;top:${spot.y}px"><i></i><i></i><i></i><i></i><i></i><i></i></div>`;
-    await wait(620);
+    fx.innerHTML = `<div class="frost-burst" style="left:${spot.x}px;top:${spot.y}px"><b></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>`;
+    await wait(700);
     clearFx();
   }
 
@@ -4191,15 +4794,16 @@
     const stick = fx.querySelector(".dynamite");
     sfx("whoosh");
     stick.animate([
-      { left: `${startX}px`, top: `${startY}px`, transform: "rotate(-24deg)" },
-      { left: `${(startX + spot.x) / 2}px`, top: `${Math.min(startY, spot.y) - 150}px`, transform: "rotate(220deg)", offset: 0.58 },
-      { left: `${spot.x}px`, top: `${spot.y}px`, transform: "rotate(520deg)" },
-    ], { duration: 780, easing: "cubic-bezier(.18,.62,.2,1)", fill: "forwards" });
-    await wait(780);
+      { left: `${startX}px`, top: `${startY}px`, transform: "rotate(-16deg)" },
+      { left: `${(startX + spot.x) / 2}px`, top: `${Math.min(startY, spot.y) - 90}px`, transform: "rotate(36deg)", offset: 0.46 },
+      { left: `${spot.x}px`, top: `${spot.y + 6}px`, transform: "rotate(118deg)" },
+    ], { duration: 640, easing: "cubic-bezier(.2,.65,.28,1)", fill: "forwards" });
+    await wait(640);
+    await wait(220);
     fx.insertAdjacentHTML("beforeend", `<div class="boom-hit" style="left:${spot.x}px;top:${spot.y}px"></div>`);
     sfx("boom");
-    kick();
-    await wait(460);
+    kick(420);
+    await wait(620);
     clearFx();
   }
 
@@ -4293,12 +4897,21 @@
     </svg>`;
   }
 
-  function slideBolt(bolt, from, to, ms) {
+  function slideBolt(bolt, from, to, ms, feel) {
     const t0 = performance.now();
     return new Promise((resolve) => {
       const step = (now) => {
         const u = Math.min(1, (now - t0) / ms);
-        const e = 1 - Math.pow(1 - u, 3);
+        let e = u;
+        if (feel === "pull") {
+          e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        } else if (feel === "slam") {
+          e = 1 - Math.pow(1 - u, 3);
+          if (u > 0.82 && u < 1) e = 1 + Math.sin((u - 0.82) / 0.18 * Math.PI) * 0.045;
+          if (u >= 1) e = 1;
+        } else {
+          e = 1 - Math.pow(1 - u, 3);
+        }
         bolt.setAttribute("transform", `translate(${from + (to - from) * e} 0)`);
         if (u < 1) requestAnimationFrame(step);
         else resolve();
@@ -4316,53 +4929,62 @@
       await wait(16);
       return;
     }
-    const fromLeft = spot.x > window.innerWidth * 0.45;
-    const gunW = Math.min(640, window.innerWidth * 0.58);
+    fx.hidden = false;
+    const box = fx.getBoundingClientRect();
+    const viewW = Math.max(box.width, window.innerWidth || 320);
+    const viewH = Math.max(box.height, window.innerHeight || 320);
+    const localX = spot.x - box.left;
+    const localY = spot.y - box.top;
+    const fromLeft = localX > viewW * 0.45;
+    const gunW = Math.min(640, Math.max(260, viewW * 0.56), viewW - 24);
     const gunH = gunW * (220 / 700);
-    const gunTop = Math.max(72, Math.min(spot.y - gunH * 0.46, window.innerHeight - gunH - 36));
-    const muzzleX = fromLeft ? 12 + gunW * (650 / 700) : window.innerWidth - 12 - gunW * (650 / 700);
-    const muzzleY = gunTop + gunH * (106 / 220);
+    const margin = 16;
+    const minTop = Math.max(margin, viewH * 0.16);
+    const gunLeft = Math.max(margin, Math.min(fromLeft ? margin : viewW - margin - gunW, viewW - gunW - margin));
+    const gunTop = Math.max(minTop, Math.min(localY - gunH * 0.46, viewH - gunH - Math.max(margin, viewH * 0.14)));
+    const muzzleX = box.left + (fromLeft ? gunLeft + gunW * (650 / 700) : gunLeft + gunW * (50 / 700));
+    const muzzleY = box.top + gunTop + gunH * (106 / 220);
     const ang = Math.atan2(spot.y - muzzleY, spot.x - muzzleX) * 180 / Math.PI;
     const len = Math.hypot(spot.x - muzzleX, spot.y - muzzleY);
-    fx.hidden = false;
     fx.innerHTML = `<div class="sniper-scene">
       <div class="letterbox top"></div>
       <div class="letterbox bot"></div>
       <div class="sniper-dim"></div>
       <div class="scope-view" style="left:${spot.x}px;top:${spot.y}px"><div class="scope-glass"></div><div class="scope-cross"></div></div>
-      <div class="sniper ${fromLeft ? "from-left" : "from-right"}" style="top:${gunTop}px;width:${gunW}px">${interventionGun()}<div class="sniper-charge"><i></i><i></i><i></i></div><i class="sniper-shell"></i></div>
+      <div class="sniper ${fromLeft ? "from-left" : "from-right"}" style="left:${gunLeft}px;right:auto;top:${gunTop}px;width:${gunW}px">${interventionGun()}<i class="sniper-shell"></i></div>
       <div class="sniper-laser" style="left:${muzzleX}px;top:${muzzleY}px;width:${len}px;transform:rotate(${ang}deg)"></div>
       <div class="sniper-flash" style="left:${spot.x}px;top:${spot.y}px"></div>
+      <div class="sniper-smoke" style="left:${muzzleX}px;top:${muzzleY}px"></div>
     </div>`;
     const scene = fx.querySelector(".sniper-scene");
     const bolt = scene.querySelector(".iv-bolt");
     sfx("slide");
-    await wait(40);
+    await wait(90);
     scene.classList.add("is-in");
-    await wait(560);
+    await wait(860);
     scene.classList.add("is-cock");
     sfx("bolt");
-    await slideBolt(bolt, 0, -36, 460);
-    await wait(460);
+    await slideBolt(bolt, 0, -46, 720, "pull");
+    await wait(180);
     scene.classList.add("is-aim");
     sfx("bolt");
-    await slideBolt(bolt, -36, 0, 200);
-    await wait(320);
+    await slideBolt(bolt, -46, 0, 280, "slam");
+    await wait(520);
     scene.classList.add("is-scope");
     sfx("blip");
-    await wait(520);
+    await wait(700);
     sfx("heart");
-    await wait(480);
+    await wait(620);
     scene.classList.add("is-charge");
     sfx("riser");
-    await wait(780);
+    await wait(1040);
     sfx("heart");
-    await wait(700);
+    await wait(860);
     scene.classList.add("is-fire");
     sfx("shot");
-    kick(460);
+    kick(520);
     if (onFire) onFire();
-    await wait(740);
+    await wait(920);
     clearFx();
   }
 
@@ -4494,6 +5116,23 @@
     }
     fx.hidden = false;
     fx.innerHTML = `<div class="clock-dim"></div><div class="big-clock"><div class="clock-gear"></div><div class="clock-ticks"></div><div class="clock-hand"></div><div class="clock-hand clock-hand-b"></div></div><div class="rewind-wash"></div>`;
+    const steps = rewindSteps();
+    if (steps > 2) {
+      await wait(260);
+      const hand = fx.querySelector(".clock-hand");
+      const handB = fx.querySelector(".clock-hand-b");
+      for (let i = 0; i < steps; i += 1) {
+        sfx("tick");
+        const deg = -16 - i * 20;
+        (i % 2 === 0 ? hand : handB).style.transform = `rotate(${deg}deg)`;
+        await wait(i === steps - 1 ? 320 : 240);
+      }
+      fx.querySelector(".rewind-wash").classList.add("is-on");
+      fx.classList.add("is-rewinding");
+      sfx("rewind");
+      await wait(240);
+      return;
+    }
     await wait(320);
     sfx("tick");
     fx.querySelector(".clock-hand").style.transform = "rotate(-32deg)";
@@ -4578,17 +5217,114 @@
     return { t: 0, start: 0, dur: reduceMotion ? 1 : dur, parts, hide };
   }
 
+  function rewindAnimChain(boards) {
+    const maps = boards.map(boardIndex);
+    const ids = new Set();
+    maps.forEach((map) => map.forEach((_, uid) => ids.add(uid)));
+    const steps = maps.length - 1;
+    const pace = 0.82;
+    const stepDur = [];
+    for (let step = 0; step < steps; step += 1) {
+      let dur = 480;
+      ids.forEach((uid) => {
+        const a = maps[step].get(uid);
+        const b = maps[step + 1].get(uid);
+        if (!a || !b || (a.f === b.f && a.r === b.r)) return;
+        const keys = reverseKeys(keysFor({ ...b.piece }, b.f, b.r, a.f, a.r, pace).keys);
+        dur = Math.max(dur, keys[keys.length - 1].t);
+      });
+      stepDur.push(dur);
+    }
+    const stepAt = [0];
+    for (let i = 0; i < stepDur.length - 1; i += 1) stepAt.push(stepAt[i] + stepDur[i]);
+    const parts = [];
+    const hide = new Set();
+    ids.forEach((uid) => {
+      let first = -1;
+      for (let i = 0; i < maps.length; i += 1) {
+        if (maps[i].has(uid)) {
+          first = i;
+          break;
+        }
+      }
+      if (first < 0) return;
+      const live = maps[0].get(uid);
+      const piece = maps[first].get(uid).piece;
+      const keys = [];
+      let slideFrom = 0;
+      for (let step = first; step < steps; step += 1) {
+        const a = maps[step].get(uid);
+        const b = maps[step + 1].get(uid);
+        if (!a || !b || (a.f === b.f && a.r === b.r)) continue;
+        const back = reverseKeys(keysFor({ ...b.piece }, b.f, b.r, a.f, a.r, pace).keys);
+        const shift = stepAt[step];
+        if (!keys.length) {
+          slideFrom = shift;
+          if (live && shift > 0) {
+            keys.push({ t: 0, f: back[0].f, r: back[0].r, style: back[0].style || "hop" });
+          }
+          back.forEach((key) => keys.push({ ...key, t: key.t + shift }));
+        } else {
+          const last = keys[keys.length - 1];
+          if (shift > last.t + 1) keys.push({ t: shift, f: last.f, r: last.r, style: last.style || "hop" });
+          back.forEach((key, i) => {
+            const t = key.t + shift;
+            if (i === 0 && Math.abs(t - keys[keys.length - 1].t) < 1.5) return;
+            keys.push({ ...key, t });
+          });
+        }
+      }
+      if (!live) {
+        const spot = maps[first].get(uid);
+        const reveal = first - 1;
+        const appearAt = stepAt[reveal] + (reveal === 0 ? 60 : 0);
+        parts.push({
+          kind: "appear",
+          f: spot.f,
+          r: spot.r,
+          piece: { ...spot.piece },
+          t0: appearAt,
+          t1: appearAt + 360,
+          tEnd: keys.length ? slideFrom : 0,
+        });
+      }
+      if (keys.length > 1) {
+        const part = { kind: "slide", keys, piece: { ...piece } };
+        if (!live) part.t0 = slideFrom;
+        parts.push(part);
+      }
+      if (live) {
+        const end = maps[maps.length - 1].get(uid);
+        if (!end || live.f !== end.f || live.r !== end.r || keys.length > 1) hide.add(uid);
+      }
+    });
+    const lastEnd = stepAt[stepAt.length - 1] + stepDur[stepDur.length - 1];
+    const dur = Math.max(lastEnd, ...parts.map((part) => {
+      if (part.keys && part.keys.length) return part.keys[part.keys.length - 1].t;
+      return part.t1 || 0;
+    }), 0);
+    return { t: 0, start: 0, dur: reduceMotion ? 1 : dur, parts, hide };
+  }
+
   async function runRewind(bot) {
     if (!rewindOk()) {
       if (bot) botUsed = false;
       return;
     }
     const side = state.turn;
+    const steps = rewindSteps();
     busy = true;
     aim = null;
     await clockScene();
-    const snap = state.past[state.past.length - 2];
-    const picture = rewindAnim(state.board, state.past[state.past.length - 1].board, snap.board);
+    const snap = state.past[state.past.length - steps];
+    let picture;
+    if (steps === 2) {
+      picture = rewindAnim(state.board, state.past[state.past.length - 1].board, snap.board);
+    } else {
+      const boards = [state.board];
+      for (let i = 1; i <= steps; i += 1) boards.push(state.past[state.past.length - i].board);
+      picture = rewindAnimChain(boards);
+    }
     await new Promise((resolve) => {
       picture.onDone = () => {
         state.board = snap.board.map((col) => col.map((piece) => (piece ? { ...piece } : null)));
@@ -4605,7 +5341,7 @@
         state.decoys = (snap.decoys || []).map((decoy) => ({ ...decoy }));
         state.floods = (snap.floods || []).map((flood) => ({ ...flood }));
         state.smokes = (snap.smokes || []).map((smoke) => ({ ...smoke }));
-        state.past = state.past.slice(0, -2);
+        state.past = state.past.slice(0, -steps);
         taken = taken.filter((item) => item.gen <= (snap.takeGen || 0));
         trail = [];
         resolve();
@@ -4628,7 +5364,7 @@
     remember();
     const look = ["queen", "rook", "bishop", "knight", "pawn"][Math.floor(Math.random() * 5)];
     const tag = makePiece(side, look);
-    state.decoys.push({ uid: tag.uid, side, type: look, f, r, until: state.ply + 16 });
+    state.decoys.push({ uid: tag.uid, side, type: look, f, r, until: state.ply + 16, placed: performance.now() });
     sfx("blip");
     await wait(160);
     closePower(side);
@@ -4655,6 +5391,8 @@
         r,
         side,
         type: step === 12 ? result : faces[Math.floor(Math.random() * faces.length)],
+        spin: step / 12,
+        land: step === 12,
       };
       sfx("blip");
       await wait(delay);
@@ -4723,11 +5461,11 @@
       boom: !!hit,
       quiet: !!(victim || decoy),
       hitF: hit ? hit.f : lastOn.f,
-      hitR: r,
+      hitR: hit ? hit.r : lastOn.r,
       hitT,
     }];
-    if (victim) parts.push({ kind: "fade", f: hit.f, r, piece: victim, fx: "firework", hit: hitT, life: 780 });
-    else if (decoy) parts.push({ kind: "fade", f: hit.f, r, piece: { side: decoy.side, type: decoy.type, uid: decoy.uid }, fx: "firework", hit: hitT, life: 780 });
+    if (victim) parts.push({ kind: "fade", f: hit.f, r: hit.r, piece: victim, fx: "firework", hit: hitT, life: 780 });
+    else if (decoy) parts.push({ kind: "fade", f: hit.f, r: hit.r, piece: { side: decoy.side, type: decoy.type, uid: decoy.uid }, fx: "firework", hit: hitT, life: 780 });
     sfx("whoosh");
     if (!reduceMotion) {
       await new Promise((resolve) => {
@@ -4841,6 +5579,7 @@
     ghost = null;
     remember();
     piece.feather = state.ply + 6;
+    piece.featherAt = performance.now();
     sfx("blip");
     await wait(160);
     closePower(side);
@@ -4859,7 +5598,7 @@
     aim = null;
     ghost = null;
     remember();
-    piece.curse = { type: kinds[Math.floor(Math.random() * kinds.length)], until: state.ply + 5 };
+    piece.curse = { type: kinds[Math.floor(Math.random() * kinds.length)], until: state.ply + 5, at: performance.now() };
     sfx("blip");
     await wait(160);
     closePower(side);
@@ -4882,16 +5621,21 @@
     state.board[f][r] = null;
     state.board[dest.f][dest.r] = piece;
     piece.moved = true;
-    const built = keysFor(shown, f, r, dest.f, dest.r);
+    const dist = Math.max(Math.abs(dest.f - f), Math.abs(dest.r - r), 1);
+    const dur = Math.min(920, 380 + dist * 64);
+    const keys = [
+      { t: 0, f, r, style: "cast" },
+      { t: reduceMotion ? 1 : dur, f: dest.f, r: dest.r, style: "cast" },
+    ];
     sfx("whoosh");
     if (!reduceMotion) {
       await new Promise((resolve) => {
         anim = {
           t: 0,
           start: 0,
-          dur: built.keys[built.keys.length - 1].t,
+          dur: keys[keys.length - 1].t,
           hide: new Set([piece.uid]),
-          parts: [{ kind: "slide", keys: built.keys, piece: shown }],
+          parts: [{ kind: "slide", keys, piece: shown }],
           onDone: resolve,
         };
       });
@@ -4963,7 +5707,7 @@
     if (!reduceMotion) {
       const dur = Math.max(360, ...parts.map((part) => part.keys[part.keys.length - 1].t));
       await new Promise((resolve) => {
-        anim = { t: 0, start: 0, dur, hide, parts, onDone: resolve };
+        anim = { t: 0, start: 0, dur, hide, parts, wind: stepOf(side), onDone: resolve };
       });
     }
     closePower(side);
@@ -5043,7 +5787,7 @@
     }
     fx.hidden = false;
     fx.innerHTML = `<div class="flood-cast"></div>`;
-    await wait(460);
+    await wait(640);
     clearFx();
   }
 
@@ -5122,7 +5866,7 @@
     state.board[to.f][to.r] = first;
     sfx("whoosh");
     if (!reduceMotion) {
-      const mid = wait(400).then(() => sfx("sparkle"));
+      const mid = wait(400).then(() => sfx("pop"));
       await new Promise((resolve) => {
         anim = { t: 0, start: 0, dur, hide, parts, onDone: resolve };
       });
@@ -5143,10 +5887,11 @@
     aim = null;
     ghost = null;
     piece.combo = true;
+    piece.comboLeft = 4;
     if (state.hands && state.hands[piece.side]) {
       state.hands[piece.side] = state.hands[piece.side].filter((id) => id !== "combo");
     }
-    bursts.push({ f, r, t: performance.now(), kind: "poof", life: 480 });
+    bursts.push({ f, r, t: performance.now(), kind: "glint", life: 480 });
     sfx("sparkle");
     await wait(180);
     busy = false;
@@ -5226,7 +5971,7 @@
 
   function botQueenLost() {
     if (!rewindOk()) return false;
-    const snap = state.past[state.past.length - 2];
+    const snap = state.past[state.past.length - rewindSteps()];
     let then = 0;
     let now = 0;
     snap.board.forEach((col) => col.forEach((piece) => {
@@ -5392,6 +6137,7 @@
       const target = botComboPiece();
       if (target) {
         state.board[target.f][target.r].combo = true;
+        state.board[target.f][target.r].comboLeft = 4;
         hand.splice(hand.indexOf("combo"), 1);
         bursts.push({ f: target.f, r: target.r, t: performance.now(), kind: "poof", life: 420 });
         sfx("sparkle");
@@ -5747,6 +6493,8 @@
       clearFaceoff();
       busy = false;
       window.clearTimeout(think);
+      clearDrawTimers();
+      finale = null;
       rootEl.hidden = true;
       document.body.style.overflow = "";
       phase = "menu";
@@ -5758,6 +6506,8 @@
       clearFaceoff();
       busy = false;
       window.clearTimeout(think);
+      clearDrawTimers();
+      finale = null;
       phase = "menu";
       state = null;
       kitW = null;
@@ -5819,6 +6569,14 @@
     if (act.dataset.act === "promo") {
       const move = promo && promo.choices.find((choice) => choice.promo === act.dataset.type);
       if (move) playMove(move);
+      return;
+    }
+    if (act.dataset.act === "draw") {
+      pressDraw();
+      return;
+    }
+    if (act.dataset.act === "resign") {
+      if (canPact()) resignSide(state.turn);
       return;
     }
     if (act.dataset.act === "rematch") {
