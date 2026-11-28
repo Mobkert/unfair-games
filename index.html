@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=bsnet">
+  <link rel="stylesheet" href="styles.css?v=seats1">
 </head>
 <body>
   <div class="splash" id="splash">
@@ -127,6 +127,44 @@
           <p>Full, lined, and a cue that cheats.</p>
           <span class="soon soon-play">Play</span>
         </button>
+
+        <button class="card card-play" type="button" id="open-catan">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <polygon points="32,8 50,18 50,38 32,48 14,38 14,18"></polygon>
+              <path d="M32 22 v10 M27 27 h10"></path>
+            </svg>
+          </div>
+          <h2>Catan</h2>
+          <p>A bigger island. Ships, gold, and a curse.</p>
+          <span class="card-stamp">Unfinished<span>Still playable</span></span>
+          <span class="soon soon-play">Play</span>
+        </button>
+
+        <button class="card card-play" type="button" id="open-golf" hidden>
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <path d="M16 52 V14 h22 l-7 8 h7 l-7 8 H16"></path>
+              <circle cx="46" cy="44" r="6"></circle>
+            </svg>
+          </div>
+          <h2>Minigolf</h2>
+          <p>Pull back. Least strokes. The cup skips a hard shot.</p>
+          <span class="soon soon-play">Play</span>
+        </button>
+
+        <button class="card card-play" type="button" id="open-chess">
+          <div class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64">
+              <path d="M28 8 h8 v6 h6 v6 h-6 v4 c8 2 12 8 12 16 H16 c0-8 4-14 12-16 v-4 h-6 v-6 h6 z"></path>
+              <path d="M18 46 h28 v6 H18 z"></path>
+            </svg>
+          </div>
+          <h2>Chess</h2>
+          <p>White on the left. The usual pieces.</p>
+          <span class="soon soon-play">Play</span>
+        </button>
+
       </section>
     </main>
   </div>
@@ -179,5 +217,21 @@
     <div class="bs-fx" id="battle-fx" hidden></div>
   </div>
   <script src="battleship.js?v=bsnet"></script>
+  <div class="golf" id="golf" hidden>
+    <canvas id="golf-canvas"></canvas>
+    <div class="golf-root" id="golf-root"></div>
+  </div>
+  <script src="minigolf.js?v=golf"></script>
+  <div class="chess" id="chess" hidden>
+    <canvas id="chess-canvas"></canvas>
+    <div class="chess-root" id="chess-root"></div>
+    <div class="chess-fx" id="chess-fx" hidden></div>
+  </div>
+  <script src="chess.js?v=seats4"></script>
+  <div class="catan" id="catan" hidden>
+    <canvas id="catan-canvas"></canvas>
+    <div class="catan-root" id="catan-root"></div>
+  </div>
+  <script src="catan.js?v=moodwait"></script>
 </body>
 </html>
